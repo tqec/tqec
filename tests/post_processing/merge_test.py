@@ -101,3 +101,18 @@ def test_merge_adjacent_moments_repeat_edge_cases() -> None:
 
     single_m = stim.Circuit("H 1\nTICK\nREPEAT 2 {\nH 0\n}")
     assert merge_adjacent_moments(single_m) == stim.Circuit("H 1\nREPEAT 2 {\n    TICK\n    H 0\n}")
+
+
+def test_merge_adjacent_moments_repeat_boundary_classical_feedback() -> None:
+    c = stim.Circuit(
+        "R 0 1\nTICK\nM 0\n"
+        "REPEAT 2 {\n"
+        "    TICK\n"
+        "    CX rec[-1] 1\n"
+        "    TICK\n"
+        "    H 0 1\n"
+        "    TICK\n"
+        "    M 0\n"
+        "}"
+    )
+    assert merge_adjacent_moments(c) == c
