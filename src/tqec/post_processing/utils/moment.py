@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import functools
 import operator
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
 import stim
 
 from tqec.circuit.moment import Moment
+from tqec.circuit.qubit import ANNOTATION_INSTRUCTIONS
 from tqec.circuit.schedule.manipulation import merge_instructions
 
 
@@ -81,6 +82,18 @@ def collect_moments(moments: list[Moment | RepeatedMoments]) -> stim.Circuit:
     return ret
 
 
+def _can_reorder_and_merge_instructions(
+    instructions: Sequence[stim.CircuitInstruction],
+) -> bool:
+    return all(
+        inst.name not in ANNOTATION_INSTRUCTIONS
+        and not stim.gate_data(inst.name).produces_measurements
+        and not inst.tag
+        and not any(t.is_measurement_record_target for t in inst.targets_copy())
+        for inst in instructions
+    )
+
+
 def merge_moments(lhs: Moment, rhs: Moment) -> Moment:
     """Merge two :class:`.Moment` instances into a single instance.
 
@@ -89,9 +102,13 @@ def merge_moments(lhs: Moment, rhs: Moment) -> Moment:
             contains two operations using the same qubit at the same time step.
 
     """
-    instructions = merge_instructions(list(lhs.instructions) + list(rhs.instructions))
+    instructions = list(lhs.instructions) + list(rhs.instructions)
+    if not _can_reorder_and_merge_instructions(instructions):
+        return Moment(lhs.circuit + rhs.circuit)
+
+    merged_instructions = merge_instructions(instructions)
     circuit = stim.Circuit()
-    for inst in instructions:
+    for inst in merged_instructions:
         circuit.append(
             inst.name,
             functools.reduce(
