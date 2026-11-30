@@ -112,6 +112,8 @@ def test_valid_minimal_circuit() -> None:
             id="unmeasured-data-qubit",
         ),
         pytest.param(_circuit("CX 1 0\nCX rec[-1] 0"), "non-qubit target", id="feedback-target"),
+        pytest.param(_circuit("CX 1 0\nTICK\nCX 1 0"), "more than one", id="repeated-pair"),
+        pytest.param(_circuit("CX 1 0\nCZ 0 1"), "more than one", id="repeated-pair-cz"),
     ],
 )
 def test_layout_errors(circuit: stim.Circuit, message: str) -> None:
@@ -124,3 +126,23 @@ def test_unused_qubits_are_ignored() -> None:
     assert surface_code_memory_layout(_circuit(header=header)) == surface_code_memory_layout(
         _circuit()
     )
+
+
+def _rotated_memory_x_with(inserted: str) -> stim.Circuit:
+    """Return the d=3 rotated X memory with ``inserted`` placed before its first ``CX``."""
+    text = str(stim.Circuit.generated("surface_code:rotated_memory_x", distance=3, rounds=2))
+    first_cx = text.index("\nCX ") + 1
+    return stim.Circuit(text[:first_cx] + inserted + text[first_cx:])
+
+
+def test_repeated_pair_in_the_first_round_is_rejected() -> None:
+    circuit = _rotated_memory_x_with("CX 1 14\nTICK\nCX 1 14\nTICK\n")
+    with pytest.raises(TQECError, match="Measure qubit 14 and data qubit 1"):
+        surface_code_memory_layout(circuit)
+
+
+def test_single_inserted_gate_is_read() -> None:
+    circuit = _rotated_memory_x_with("CX 1 14\nTICK\n")
+    coords = circuit.get_final_qubit_coordinates()
+    _, checks = surface_code_memory_layout(circuit)
+    assert checks[(coords[14][0], coords[14][1])].support == {(1.0, 1.0), (1.0, 3.0), (1.0, 5.0)}
