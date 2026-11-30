@@ -4,7 +4,6 @@ import pytest
 import stim
 
 from tqec import Basis, compile_block_graph
-from tqec.circuit.surface_code_layout import surface_code_memory_layout
 from tqec.compile.detectors.database import DetectorDatabase
 from tqec.compile.graph import TopologicalComputationGraph
 from tqec.compile.tree.tree import CRUMBLE_COORDINATE_OFFSET, CRUMBLE_COORDINATE_SCALE
@@ -12,6 +11,7 @@ from tqec.computation.block_graph import BlockGraph
 from tqec.gallery import memory
 from tqec.interop.crumble import crumble_url_to_circuit
 from tqec.post_processing.shift import shift_to_only_positive, transform_spatial_coordinates
+from tqec.post_processing.surface_code_layout import surface_code_memory_layout
 from tqec.utils.position import Position3D
 
 _QUBIT_COORDS_RE = re.compile(r"Q\(([^,)]*),([^)]*)\)(\d+)")

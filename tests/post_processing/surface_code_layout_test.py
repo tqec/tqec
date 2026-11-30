@@ -1,7 +1,7 @@
 import pytest
 import stim
 
-from tqec.circuit.surface_code_layout import (
+from tqec.post_processing.surface_code_layout import (
     StabilizerCheck,
     SurfaceCodeLayout,
     surface_code_memory_layout,
