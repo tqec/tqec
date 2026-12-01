@@ -25,6 +25,9 @@ Modifications to the original code:
    REPEAT blocks (not before the block, the first instruction in the repeated
    inner block, and after the block).
 6. Re-phrase the docstrings and error messages slightly.
+7. Fix ``NoiseModel._append_idle_error`` to apply
+   ``additional_depolarization_waiting_for_m_or_r`` to ``waiting_for_mr``
+   instead of ``idle``.
 
 """
 
@@ -335,7 +338,11 @@ class NoiseModel:
             and waiting_for_mr
             and self.additional_depolarization_waiting_for_m_or_r
         ):
-            out.append("DEPOLARIZE1", idle, self.additional_depolarization_waiting_for_m_or_r)
+            out.append(
+                "DEPOLARIZE1",
+                waiting_for_mr,
+                self.additional_depolarization_waiting_for_m_or_r,
+            )
 
     def _append_noisy_moment(
         self,
