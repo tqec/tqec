@@ -826,6 +826,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">   REPEAT blocks (not before the block, the first instruction in the repeated</span>
 <span class="sd">   inner block, and after the block).</span>
 <span class="sd">6. Re-phrase the docstrings and error messages slightly.</span>
+<span class="sd">7. Fix ``NoiseModel._append_idle_error`` to apply</span>
+<span class="sd">   ``additional_depolarization_waiting_for_m_or_r`` to ``waiting_for_mr``</span>
+<span class="sd">   instead of ``idle``.</span>
 
 <span class="sd">"""</span>
 
@@ -1147,7 +1150,11 @@ window.runMermaid = runMermaid;</script>
             <span class="ow">and</span> <span class="n">waiting_for_mr</span>
             <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">additional_depolarization_waiting_for_m_or_r</span>
         <span class="p">):</span>
-            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"DEPOLARIZE1"</span><span class="p">,</span> <span class="n">idle</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">additional_depolarization_waiting_for_m_or_r</span><span class="p">)</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="s2">"DEPOLARIZE1"</span><span class="p">,</span>
+                <span class="n">waiting_for_mr</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">additional_depolarization_waiting_for_m_or_r</span><span class="p">,</span>
+            <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_append_noisy_moment</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
