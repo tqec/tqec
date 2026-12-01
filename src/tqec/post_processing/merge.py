@@ -10,6 +10,7 @@ from tqec.post_processing.utils.moment import (
     iter_stim_circuit_by_moments,
     merge_moments,
 )
+from tqec.utils.instructions import is_annotation_instruction
 
 
 def merge_adjacent_moments(circuit: stim.Circuit) -> stim.Circuit:
@@ -42,8 +43,18 @@ def merge_adjacent_moments(circuit: stim.Circuit) -> stim.Circuit:
     return collect_moments(merged_moments)
 
 
+def _has_classical_feedback(moment: Moment) -> bool:
+    return any(
+        not is_annotation_instruction(inst)
+        and any(t.is_measurement_record_target for t in inst.targets_copy())
+        for inst in moment.instructions
+    )
+
+
 def _can_be_merged(lhs: Moment, rhs: Moment) -> bool:
-    return not lhs.qubits_indices.intersection(rhs.qubits_indices)
+    if lhs.qubits_indices.intersection(rhs.qubits_indices):
+        return False
+    return not (lhs.num_measurements and _has_classical_feedback(rhs))
 
 
 def _merge_internal_adjacent_moments_inline(
@@ -55,31 +66,25 @@ def _merge_internal_adjacent_moments_inline(
         ``True`` if the provided ``moments`` have been modified, else ``False``.
 
     """
-    i: int = 1
+    i: int = 0
     modification_performed: bool = False
     while i < len(moments):
-        # Invariant of the loop: moments[i - 1] is not a REPEAT block.
-        previous_moment, current_moment = moments[i - 1], moments[i]
-        assert not isinstance(previous_moment, RepeatedMoments)
-
+        current_moment = moments[i]
         if isinstance(current_moment, RepeatedMoments):
-            # Just recurse in the REPEAT block but do not perform any specific
-            # computation for its boundaries.
             modification_performed |= _merge_internal_adjacent_moments_inline(
                 current_moment.moments
             )
-            # We do not have to look at the moment just after the REPEAT block
-            # because it will not be merged with the REPEAT block, so just skip
-            # it (that also allows to respect the loop invariant).
-            i += 2
+            i += 1
             continue
-
-        # Try to merge moments[i] into moments[i - 1]
-        # If they can be merged, merge them. Else, just increase i and go to the
-        # next moment.
-        if _can_be_merged(previous_moment, current_moment):
-            moments[i - 1] = merge_moments(previous_moment, current_moment)
-            moments.pop(i)
+        if i + 1 >= len(moments):
+            break
+        next_moment = moments[i + 1]
+        if isinstance(next_moment, RepeatedMoments):
+            i += 1
+            continue
+        if _can_be_merged(current_moment, next_moment):
+            moments[i] = merge_moments(current_moment, next_moment)
+            moments.pop(i + 1)
             modification_performed = True
         else:
             i += 1
@@ -99,12 +104,15 @@ def _merge_repeat_block_boundaries_inline(
         # First recursively merge the potentially nested REPEAT blocks boundaries.
         modification_performed |= _merge_repeat_block_boundaries_inline(current_moment.moments)
         # Then merge the boundaries of the current REPEAT block if possible.
+        if len(current_moment.moments) < 2:
+            i += 1
+            continue
         start, *bulk, end = current_moment.moments
         if isinstance(start, RepeatedMoments) or isinstance(end, RepeatedMoments):
             # Not handled yet, just ignore.
             i += 1
             continue
-        if not _can_be_merged(start, end) or current_moment.repetitions < 2:
+        if not _can_be_merged(end, start) or current_moment.repetitions < 2:
             # Either START and END cannot be merged or merging them would lead to
             # an invalid REPEAT block (repetitions == 0), so do nothing.
             i += 1
