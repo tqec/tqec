@@ -60,14 +60,28 @@ def remap_qubit_indices(
                 )
             )
             continue
+        remapped_targets: list[stim.GateTarget] = []
+        for t in instruction.targets_copy():
+            q = t.qubit_value
+            if q is None:
+                remapped_targets.append(t)
+                continue
+            new_q = indices_mapping[q]
+            inv = t.is_inverted_result_target
+            if t.is_x_target:
+                remapped_targets.append(stim.target_x(new_q, inv))
+            elif t.is_y_target:
+                remapped_targets.append(stim.target_y(new_q, inv))
+            elif t.is_z_target:
+                remapped_targets.append(stim.target_z(new_q, inv))
+            else:
+                remapped_targets.append(stim.target_inv(new_q) if inv else stim.GateTarget(new_q))
         ret.append(
             stim.CircuitInstruction(
                 instruction.name,
-                [
-                    (indices_mapping[t.qubit_value] if t.qubit_value is not None else t)
-                    for t in instruction.targets_copy()
-                ],
+                remapped_targets,
                 instruction.gate_args_copy(),
+                tag=instruction.tag,
             )
         )
     return ret
