@@ -10,10 +10,12 @@ from tqec.circuit.measurement import Measurement
 from tqec.circuit.qubit import GridQubit
 from tqec.circuit.qubit_map import QubitMap
 from tqec.circuit.schedule import ScheduledCircuit
+from tqec.compile.detectors import Detector
 from tqec.plaquette import Plaquette, PlaquetteQubits
 from tqec.plaquette.debug import DrawPolygon, PlaquetteDebugInformation
 from tqec.plaquette.rpng import PauliBasis
 from tqec.utils import Orientation, TQECError
+from tqec.utils.coordinates import StimCoordinates
 
 
 def _batched(iterable, n):
@@ -32,6 +34,7 @@ class CultivationCircuit:
     - It contains the five stages; injection+superdense+doublecheck+teleportation+destruction
     - It is made up of 64 moments; slicing against the QEC schedules requires padding moments
     - It contains a complete set of DETECTOR annotations
+    - The final measurements of the stabilizers of the source patch are tagged ``magic-stabilizers``
     - It contains three OBSERVABLE_INCLUDE annotations, identified by their tag:
       - ``x-corrections``: records of the X byproduct, flipping the Z part of the observable
       - ``z-corrections``: records of the Z byproduct, flipping the X part of the observable
@@ -47,6 +50,8 @@ class CultivationCircuit:
     """The tag of the corrections flipping each part of the observable"""
     _REPRESENTATIVE: ClassVar[str] = "observable"
     """The tag of the OBSERVABLE_INCLUDE providing the representative"""
+    _MAGIC_STABILIZERS: ClassVar[str] = "magic-stabilizers"
+    """The tag of the final measurements of the stabilizers in the source Surface Code patch"""
     _STEANE_ANCHOR: tuple[float, float] = (3.0, 1.0)
     """The location where the Steane Code patch (i.e. d=3 color code) is anchored"""
     _STEANE_CORNER: tuple[float, float] = (5.5, 7.5)
@@ -87,6 +92,8 @@ class CultivationCircuit:
 
         records: list[tuple[int, int]] = []  # (moment, qubit) of every measurement
         includes: dict[str, tuple[int, list[stim.GateTarget]]] = {}
+        detectors: list[tuple[int, list[stim.GateTarget], str]] = []
+        stabilizers: set[int] = set()
         moment: int = 0
         for instruction in loaded.flattened():
             assert isinstance(instruction, stim.CircuitInstruction)
@@ -99,7 +106,7 @@ class CultivationCircuit:
                     position[0] = -position[0]
                 header.append("QUBIT_COORDS", instruction.targets_copy(), position)
             elif instruction.name == "DETECTOR":
-                continue  # Ignore the DETECTOR annotations for now.
+                detectors.append((len(records), instruction.targets_copy(), instruction.tag))
             elif instruction.name == "OBSERVABLE_INCLUDE":
                 role = CultivationCircuit.__include_role(instruction)
                 if role in includes:
@@ -113,7 +120,15 @@ class CultivationCircuit:
                     moment += 1
                 elif stim.gate_data(instruction.name).produces_measurements:
                     records.extend((moment, target.value) for target in instruction.targets_copy())
+                    if CultivationCircuit._MAGIC_STABILIZERS in instruction.tag.split(","):
+                        stabilizers.update(target.value for target in instruction.targets_copy())
                 content.append(instruction)
+
+        if not stabilizers:
+            raise TQECError(
+                f"No measurement tagged {CultivationCircuit._MAGIC_STABILIZERS} in "
+                f"{CultivationCircuit._STATIC_CIRCUIT.name}."
+            )
 
         missing = {*CultivationCircuit._CORRECTIONS.values(), CultivationCircuit._REPRESENTATIVE}
         missing -= includes.keys()
@@ -150,6 +165,14 @@ class CultivationCircuit:
             )
             for basis, role in CultivationCircuit._CORRECTIONS.items()
         }
+        self._detectors = tuple(
+            (self.__to_detector([count + t.value for t in targets], records), tag)
+            for count, targets, tag in detectors
+        )
+        self._bridging_detectors = tuple(
+            Detector(frozenset({Measurement(q, -1), Measurement(q, -2)}), StimCoordinates(q.x, q.y))
+            for q in sorted(self._circuit.qubit_map.i2q[i] for i in stabilizers)
+        )
 
         self._plaquettes = CultivationCircuit.__slice_into_plaquettes(
             self._circuit, orientation, mirrored, schedule_size
@@ -159,6 +182,32 @@ class CultivationCircuit:
     def observable_frame(self) -> dict[PauliBasis, dict[int, frozenset[Measurement]]]:
         """Return, for each part (X or Z) of the observable, the frame of its corrections."""
         return {basis: dict(frame) for basis, frame in self._observable_frame.items()}
+
+    @property
+    def detectors(self) -> tuple[tuple[Detector, str], ...]:
+        """Return the detectors (and their tag), relative to the end of the static circuit."""
+        return self._detectors
+
+    @property
+    def bridging_detectors(self) -> tuple[Detector, ...]:
+        """Return the detectors between the source stabilizers and the first round of expansion."""
+        return self._bridging_detectors
+
+    def __to_detector(self, indices: list[int], records: list[tuple[int, int]]) -> Detector:
+        """Convert indices of ``records`` into a detector relative to the end of the circuit.
+
+        The detector is located on the qubit of its latest measurement.
+        """
+        i2q = self._circuit.qubit_map.i2q
+        latest = i2q[records[max(indices)][1]]
+        return Detector(
+            frozenset(
+                Measurement(i2q[q], -(1 + sum(1 for _, r in records[index + 1 :] if r == q)))
+                for index in indices
+                for q in [records[index][1]]
+            ),
+            StimCoordinates(latest.x, latest.y),
+        )
 
     @staticmethod
     def __include_role(instruction: stim.CircuitInstruction) -> str:

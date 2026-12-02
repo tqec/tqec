@@ -13,6 +13,7 @@ from tqec.compile.blocks.cultivation.cultivation_circuit import CultivationCircu
 from tqec.compile.blocks.layers.atomic.base import BaseLayer
 from tqec.compile.blocks.layers.atomic.plaquettes import PlaquetteLayer
 from tqec.compile.blocks.layers.composed import RepeatedLayer, SequencedLayers
+from tqec.compile.detectors import Detector
 from tqec.plaquette import (
     FrozenDefaultDict,
     Plaquette,
@@ -111,6 +112,27 @@ class CultivationBlock:
     def is_final_layer(self, layer: BaseLayer | None) -> bool:
         """Check whether ``layer`` is the final layer of the static cultivation circuit."""
         return layer is self._plaquette_layers[-1]
+
+    @property
+    def detector_lookback(self) -> int:
+        """Number of layers, up to the final one, covered by the static circuit."""
+        return len(self._plaquette_layers)
+
+    def detectors_at(self, layer: BaseLayer | None, k: int) -> list[tuple[Detector, str]]:
+        """Return the detectors (and their tag) of the static circuit at the end of ``layer``."""
+        detectors: list[tuple[Detector, str]] = []
+        if self.is_final_layer(layer):
+            anchor = self._cultivation_anchor(k)
+            detectors = [
+                (d.offset_spatially_by(anchor.x, anchor.y), tag)
+                for d, tag in self._circuit.detectors
+            ]
+        return detectors
+
+    def bridging_detectors(self, k: int) -> list[Detector]:
+        """Return the detectors to be annotated at the end of the expansion layer."""
+        anchor = self._cultivation_anchor(k)
+        return [d.offset_spatially_by(anchor.x, anchor.y) for d in self._circuit.bridging_detectors]
 
     def _cultivation_anchor(self, k: int) -> PhysicalQubitPosition2D:
         """Position, in the coordinates of the block, where the cultivation circuit is anchored."""
