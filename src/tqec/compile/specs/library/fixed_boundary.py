@@ -489,7 +489,14 @@ class FixedBoundaryCultivationBuilder(MagicStateCultivation):
         expansion_block = Block(
             [
                 expanding_layer,
-                RepeatedLayer(stabilizing_layer, block_temporal_height),
+                SequencedLayers(
+                    [
+                        stabilizing_layer,
+                        stabilizing_layer,
+                        stabilizing_layer,
+                        RepeatedLayer(stabilizing_layer, block_temporal_height - 3),
+                    ]
+                ),
                 stabilizing_layer,
             ]
         )

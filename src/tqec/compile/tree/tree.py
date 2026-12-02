@@ -27,6 +27,7 @@ from tqec.compile.tree.annotations import LayerTreeAnnotations, Polygon
 from tqec.compile.tree.annotators.circuit import AnnotateCircuitOnLayerNode
 from tqec.compile.tree.annotators.detectors import AnnotateDetectorsOnLayerNode
 from tqec.compile.tree.annotators.observables import (
+    CULTIVATION_GAP_ROUNDS,
     _annotate_cultivation_frame_at_node,
     annotate_observable,
     get_ordered_leaves,
@@ -178,9 +179,10 @@ class LayerTree:
             )
         for z, subtree_root in enumerate(self._root.children):
             leaves = get_ordered_leaves(subtree_root)
-            for position, block in self._cultivation_blocks.get(z, {}).items():
+            blocks = self._cultivation_blocks.get(z, {})
+            for position, block in {**self._cultivation_blocks.get(z - 1, {}), **blocks}.items():
                 block_position, index, tag = self._cultivation_observables[position]
-                for leaf in leaves:
+                for i, leaf in enumerate(leaves):
                     _annotate_cultivation_frame_at_node(
                         leaf,
                         position,
@@ -190,7 +192,7 @@ class LayerTree:
                         index,
                         ObservableComponent.CULTIVATION,
                         tag,
-                        closed=True,
+                        closing=position not in blocks and i == CULTIVATION_GAP_ROUNDS - 1,
                     )
 
     def _annotate_detectors(

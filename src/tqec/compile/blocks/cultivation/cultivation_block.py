@@ -77,6 +77,26 @@ class CultivationBlock:
         representative = self._circuit.observable_representative
         return {qubit + anchor: basis for qubit, basis in representative.items()}
 
+    def expanded_representative(self, k: int) -> dict[GridQubit, PauliBasis]:
+        """Return the representative of the cultivated observable once the patch is expanded.
+
+        Its arms run along the two edges of the expanded patch meeting at the corner closest to
+        the cultivation, with the same orientations as those of the cultivated representative.
+        """
+        representative = self.observable_representative(k)
+        corner = next(q for q, basis in representative.items() if basis == PauliBasis.Y)
+        middle, last = 2 * k + 1, 4 * k + 1
+        edge = GridQubit(1 if corner.x < middle else last, 1 if corner.y < middle else last)
+        expanded: dict[GridQubit, PauliBasis] = {}
+        for arm in (PauliBasis.X, PauliBasis.Z):
+            qubit = next(q for q, basis in representative.items() if basis == arm)
+            along_column = qubit.x == corner.x
+            line = range(1, last + 1, 2)
+            expanded |= {
+                GridQubit(edge.x, c) if along_column else GridQubit(c, edge.y): arm for c in line
+            }
+        return expanded | {edge: PauliBasis.Y}
+
     def observable_at(
         self,
         layer: BaseLayer | None,

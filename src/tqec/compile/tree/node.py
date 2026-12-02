@@ -31,6 +31,7 @@ from tqec.compile.observables.builder import (
 )
 from tqec.compile.tree.annotations import LayerNodeAnnotations, Polygon
 from tqec.compile.tree.annotators.observables import (
+    CULTIVATION_GAP_ROUNDS,
     _annotate_cultivation_frame_at_node,
     _annotate_expansion_at_node,
     _annotate_observable_at_node,
@@ -374,19 +375,24 @@ class LayerNode:
                                         )
 
                         # Observables of the cultivation towers
-                        for position, block in ctx.cultivation_blocks.get(z, {}).items():
+                        blocks = ctx.cultivation_blocks.get(z, {})
+                        for position, block in {
+                            **ctx.cultivation_blocks.get(z - 1, {}),
+                            **blocks,
+                        }.items():
                             block_position, index, tag = ctx.cultivation_observables[position]
-                            frame_partial = partial(
-                                _annotate_cultivation_frame_at_node,
-                                position=position,
-                                block=block,
-                                block_position=block_position,
-                                k=k,
-                                observable_index=index,
-                                tag=tag,
-                                closed=True,
-                            )
-                            for leaf in leaves:
+                            for i, leaf in enumerate(leaves):
+                                frame_partial = partial(
+                                    _annotate_cultivation_frame_at_node,
+                                    position=position,
+                                    block=block,
+                                    block_position=block_position,
+                                    k=k,
+                                    observable_index=index,
+                                    tag=tag,
+                                    closing=position not in blocks
+                                    and i == CULTIVATION_GAP_ROUNDS - 1,
+                                )
                                 leaf_dict.setdefault(leaf, []).append(
                                     (frame_partial, ObservableComponent.CULTIVATION)
                                 )

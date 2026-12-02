@@ -64,14 +64,19 @@ class SurfaceCodeExpansionLayer(PlaquetteLayer):
 
         super().__init__(template, Plaquettes(rpng_descriptions.map_values(mapper.get_plaquette)))
 
-        # The basis of the stabilizer measured by each plaquette of the template.
+        # The basis of the stabilizer measured by each plaquette of the template, if its outcome is
+        # not deterministic (i.e. its data qubits are not all freshly reset in its basis).
         self._bases: dict[int, PauliBasis | None] = {
             label: next((corner.p for corner in description.corners if corner.p), None)
             for label, description in descriptions.items()
+            if any(c.r is None or c.r.value != c.p.value for c in description.corners if c.p)
         }
 
     def observable_correction(
-        self, representative: Mapping[GridQubit, PauliBasis], k: int
+        self,
+        representative: Mapping[GridQubit, PauliBasis],
+        k: int,
+        target: Mapping[GridQubit, PauliBasis] | None = None,
     ) -> frozenset[Measurement]:
         """Return the measurements connecting a representative to the logical lines of the patch.
 
@@ -84,6 +89,8 @@ class SurfaceCodeExpansionLayer(PlaquetteLayer):
             representative: the Pauli basis of each qubit of the representative, in the
                 coordinates of the block.
             k: scaling factor.
+            target: an L-shaped representative of the target patch to connect to instead of its
+                middle lines.
 
         Returns:
             the measurements, with qubits in the coordinates of the block, and offsets relative
@@ -100,7 +107,8 @@ class SurfaceCodeExpansionLayer(PlaquetteLayer):
             qubit = next(q for q, basis in representative.items() if basis == arm)
             along_column = qubit.x == corner.x
             line = corner.x if along_column else corner.y
-            low, high = min(line, middle), max(line, middle)
+            ends = [q.x if along_column else q.y for q, b in (target or {}).items() if b == arm]
+            low, high = sorted((line, ends[0] if ends else middle))
             for row, col in numpy.ndindex(labels.shape):
                 syndrome = GridQubit(col * increments.x, row * increments.y)
                 position = syndrome.x if along_column else syndrome.y

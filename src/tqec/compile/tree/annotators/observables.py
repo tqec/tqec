@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
     from tqec.compile.tree.node import LayerNode
 
+CULTIVATION_GAP_ROUNDS = 4
+"""Rounds, starting from the expansion one, over which the complementary gap is computed."""
+
 
 def get_ordered_leaves(root: LayerNode) -> list[LayerNode]:
     """Return the leaves of the tree in time order."""
@@ -156,18 +159,22 @@ def _annotate_cultivation_frame_at_node(
     observable_index: int,
     component: ObservableComponent,
     tag: str = "",
-    closed: bool = False,
+    closing: bool = False,
 ) -> None:
     """Include the frame measurements of ``block`` performed by ``node`` in the observable.
 
-    If ``closed``, the representative is also included at the final layer of the static circuit.
+    The expansion of the patch moves the observable onto the edges of the expanded patch, where
+    ``closing`` includes its representative.
     """
     assert component == ObservableComponent.CULTIVATION
     if isinstance(node._layer, LayoutLayer):
         layer = node._layer.layers.get(position)
         measurements = block.observable_at(layer, k)
-        closing = closed and block.is_final_layer(layer)
-        paulis = block.observable_representative(k) if closing else {}
+        expanded = block.expanded_representative(k)
+        if isinstance(layer, SurfaceCodeExpansionLayer):
+            representative = block.observable_representative(k)
+            measurements |= layer.observable_correction(representative, k, expanded)
+        paulis = expanded if closing else {}
         _annotate_block_measurements_at_node(
             node, measurements, block_position, k, observable_index, paulis, tag
         )

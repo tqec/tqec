@@ -9,6 +9,7 @@ from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
 from tqec.compile.blocks.cultivation.cultivation_circuit import CultivationCircuit
 from tqec.compile.blocks.layers.atomic.base import BaseLayer
 from tqec.compile.blocks.layers.atomic.plaquettes import PlaquetteLayer
+from tqec.compile.blocks.layers.composed import SequencedLayers
 from tqec.compile.blocks.layers.composed.base import BaseComposedLayer
 from tqec.compile.blocks.layers.composed.repeated import RepeatedLayer
 from tqec.compile.specs.base import (
@@ -500,7 +501,14 @@ class FixedBulkCultivationBuilder(MagicStateCultivation):
         expansion_block = Block(
             [
                 expanding_layer,
-                RepeatedLayer(stabilizing_layer, block_temporal_height),
+                SequencedLayers(
+                    [
+                        stabilizing_layer,
+                        stabilizing_layer,
+                        stabilizing_layer,
+                        RepeatedLayer(stabilizing_layer, block_temporal_height - 3),
+                    ]
+                ),
                 stabilizing_layer,
             ]
         )
