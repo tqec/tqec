@@ -2,17 +2,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import stim
 from typing_extensions import override
 
 from tqec.circuit.measurement_map import MeasurementRecordsMap
+from tqec.circuit.schedule import ScheduledCircuit
+from tqec.compile.blocks.cultivation.cultivation_circuit import CultivationCircuit
 from tqec.compile.blocks.layers.atomic.layout import LayoutLayer
 from tqec.compile.detectors.compute import compute_detectors_for_fixed_radius
 from tqec.compile.detectors.database import DetectorDatabase
 from tqec.compile.tree.annotations import DetectorAnnotation
 from tqec.compile.tree.node import LayerNode, NodeWalker
+from tqec.plaquette import Plaquette, PlaquetteQubits
 from tqec.plaquette.plaquette import Plaquettes
 from tqec.templates.base import Template
 from tqec.utils.exceptions import TQECError
+
+_EMPTY = Plaquette("EMPTY", PlaquetteQubits([], []), ScheduledCircuit.from_circuit(stim.Circuit()))
 
 
 @dataclass(frozen=True)
@@ -213,8 +219,14 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
         annotations = node.get_annotations(self._k)
         if annotations.circuit is None:
             raise TQECError("Cannot compute detectors without the circuit annotation.")
+        template, plaquettes = node._layer.to_template_and_plaquettes()
+        # Conceal the static cultivation circuits from the automatic computation of detectors.
+        hidden = plaquettes.collection.map_values(
+            lambda p: _EMPTY if p.name.startswith(CultivationCircuit.PREFIX) else p
+        )
         self._lookback_stack.append(
-            *node._layer.to_template_and_plaquettes(),
+            template,
+            Plaquettes(hidden),
             MeasurementRecordsMap.from_scheduled_circuit(annotations.circuit),
         )
         templates, plaquettes, measurement_records = self._lookback_stack.lookback(

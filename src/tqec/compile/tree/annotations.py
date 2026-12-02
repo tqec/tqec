@@ -23,6 +23,7 @@ class DetectorAnnotation:
 
     coordinates: StimCoordinates
     measurement_offsets: list[int]
+    tag: str = ""
 
     def __post_init__(self) -> None:
         if any(m >= 0 for m in self.measurement_offsets):
@@ -34,16 +35,18 @@ class DetectorAnnotation:
             "DETECTOR",
             [stim.target_rec(offset) for offset in self.measurement_offsets],
             self.coordinates.to_stim_coordinates(),
+            tag=self.tag,
         )
 
     @staticmethod
     def from_detector(
-        detector: Detector, measurement_records: MeasurementRecordsMap
+        detector: Detector, measurement_records: MeasurementRecordsMap, tag: str = ""
     ) -> DetectorAnnotation:
-        """Create a :class:`DetectorAnnotation` from a detector and measurement records."""
+        """Convert a ``Detector`` into a ``DetectorAnnotation``."""
         return DetectorAnnotation(
             detector.coordinates,
             sorted([measurement_records[m.qubit][m.offset] for m in detector.measurements]),
+            tag,
         )
 
 
