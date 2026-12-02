@@ -25,19 +25,28 @@ def _batched(iterable, n):
 class CultivationCircuit:
     PREFIX: str = "MSC"
 
-    _STATIC_CIRCUIT: Path = Path(__file__).parent / "magic-state-cultivation-s-state.stim"
+    _STATIC_CIRCUIT: Path = Path(__file__).parent / "hirano-msc-ls-static-circuit.stim"
     """The path to the static cultivation circuit to be loaded.
 
     Several assumptions are made about it, some of which are checked at loading-time:
     - It contains the five stages; injection+superdense+doublecheck+teleportation+destruction
-    - It is made up of 77 moments in total for a rounded slicing with the 7-moments QEC schedules
+    - It is made up of 64 moments; slicing against the QEC schedules requires padding moments
     - It contains a complete set of DETECTOR annotations
-    - It contains one OBSERVABLE_INCLUDE annotation describing the frame for tracking
-    - It contains one OBSERVABLE_INCLUDE annotation providing the representative as an MPP
-    - The final two lines are the representative observable; the MPP is parsed and stored
+    - It contains three OBSERVABLE_INCLUDE annotations, identified by their tag:
+      - ``x-corrections``: records of the X byproduct, flipping the Z part of the observable
+      - ``z-corrections``: records of the Z byproduct, flipping the X part of the observable
+      - ``observable``: the representative of the cultivated logical, as Pauli targets
     """
-    _STATIC_MOMENTS: int = 77
-    """The number of moments the static circuit should contain"""
+    _STATIC_MOMENTS: int = 64
+    """The number of moments the static circuit should contain before padding"""
+
+    _CORRECTIONS: ClassVar[dict[PauliBasis, str]] = {
+        PauliBasis.X: "z-corrections",
+        PauliBasis.Z: "x-corrections",
+    }
+    """The tag of the corrections flipping each part of the observable"""
+    _REPRESENTATIVE: ClassVar[str] = "observable"
+    """The tag of the OBSERVABLE_INCLUDE providing the representative"""
     _STEANE_ANCHOR: tuple[float, float] = (3.0, 1.0)
     """The location where the Steane Code patch (i.e. d=3 color code) is anchored"""
     _STEANE_CORNER: tuple[float, float] = (5.5, 7.5)
@@ -47,8 +56,8 @@ class CultivationCircuit:
 
     # fmt: off
     _PATCH: ClassVar[list[int]] = [
-        14, 22, 38, 39, 46, 47, 57, 63, 68, 64, 65, 69, 66, 67, 62,
-        56, 45, 37, 29, 13,  5, 11,  4, 10,  9,  3,  0,  2,  1,  6,
+        40,  9, 17, 18, 56, 61, 30, 67, 31, 32, 68, 33, 34, 66, 29,
+        24, 55, 16,  8, 39,  6, 38,  5,  4, 37,  0, 36, 35,  1,
     ]
     """The qubits selected to draw the patch as a polygon in the generated circuit"""
     # fmt: on
@@ -72,10 +81,12 @@ class CultivationCircuit:
         loaded = stim.Circuit.from_file(CultivationCircuit._STATIC_CIRCUIT)
 
         # Prepare the static circuit (Injection+Superdense+Doublecheck+Teleportation+Destruction).
-        static = stim.Circuit()
+
+        header = stim.Circuit()
+        content = stim.Circuit()
+
         records: list[tuple[int, int]] = []  # (moment, qubit) of every measurement
-        observable_include: set[int] = set()  # Indices of records to include in the observable
-        observable_representative: list[stim.GateTarget] | None = None
+        includes: dict[str, tuple[int, list[stim.GateTarget]]] = {}
         moment: int = 0
         for instruction in loaded.flattened():
             assert isinstance(instruction, stim.CircuitInstruction)
@@ -86,57 +97,91 @@ class CultivationCircuit:
                     position[0], position[1] = position[1], position[0]
                 elif mirrored:
                     position[0] = -position[0]
-                static.append("QUBIT_COORDS", instruction.targets_copy(), position)
-            elif instruction.name == "MPP":
-                observable_representative = instruction.targets_copy()
-                break
+                header.append("QUBIT_COORDS", instruction.targets_copy(), position)
             elif instruction.name == "DETECTOR":
                 continue  # Ignore the DETECTOR annotations for now.
             elif instruction.name == "OBSERVABLE_INCLUDE":
-                if instruction.gate_args_copy() != [0]:
+                role = CultivationCircuit.__include_role(instruction)
+                if role in includes:
                     raise TQECError(
-                        f"Expected OBSERVABLE_INCLUDE(0) in {CultivationCircuit._STATIC_CIRCUIT.name}, "  # noqa: E501
-                        f"found OBSERVABLE_INCLUDE({instruction.gate_args_copy()})."
+                        f"Duplicate OBSERVABLE_INCLUDE[{role}] in "
+                        f"{CultivationCircuit._STATIC_CIRCUIT.name}."
                     )
-                if len(observable_include) != 0:
-                    raise TQECError("Loaded circuit should contain a single OBSERVABLE_INCLUDE.")
-                observable_include.update(
-                    len(records) + target.value for target in instruction.targets_copy()
-                )
+                includes[role] = (len(records), instruction.targets_copy())
             else:
                 if instruction.name == "TICK":
                     moment += 1
                 elif stim.gate_data(instruction.name).produces_measurements:
                     records.extend((moment, target.value) for target in instruction.targets_copy())
-                static.append(instruction)
+                content.append(instruction)
 
-        if len(observable_include) == 0:
+        missing = {*CultivationCircuit._CORRECTIONS.values(), CultivationCircuit._REPRESENTATIVE}
+        missing -= includes.keys()
+        if missing:
             raise TQECError(
-                f"No OBSERVABLE_INCLUDE found in {CultivationCircuit._STATIC_CIRCUIT.name}."
+                f"Missing OBSERVABLE_INCLUDE{sorted(missing)} in "
+                f"{CultivationCircuit._STATIC_CIRCUIT.name}."
             )
 
-        if observable_representative is None:
-            raise TQECError(
-                f"No MPP found in {CultivationCircuit._STATIC_CIRCUIT.name} for the representative."
-            )
-
-        # Validate the number of moments in the ScheduledCircuit.
-        self._circuit = ScheduledCircuit.from_circuit(static)
-        moment_count = sum(1 for _ in self._circuit.scheduled_moments)
+        # Validate the number of non-empty moments in the static circuit.
+        moment_count = sum(1 for _ in ScheduledCircuit.from_circuit(content).scheduled_moments)
         if moment_count != CultivationCircuit._STATIC_MOMENTS:
             raise TQECError(
                 f"Expected {CultivationCircuit._STATIC_MOMENTS} moments in "
                 f"{CultivationCircuit._STATIC_CIRCUIT.name}, found {moment_count}."
             )
 
-        # Convert the observable representative
+        # Insert padding moments at the start so the static circuit ends on a round boundary.
+        padding_amount = -moment_count % schedule_size
+        padding = stim.Circuit()
+        for _ in range(padding_amount):
+            padding.append("SHIFT_COORDS", [], [])
+            padding.append("TICK", [])
+
+        self._circuit = ScheduledCircuit.from_circuit(header + padding + content)
+        records = [(m + padding_amount, q) for m, q in records]
+
         self._observable_representative = CultivationCircuit.__parse_representative(
-            observable_representative, self._circuit.qubit_map, orientation
+            includes[CultivationCircuit._REPRESENTATIVE][1], self._circuit.qubit_map, orientation
+        )
+        self._observable_frame = {
+            basis: self.__to_frame(
+                [includes[role][0] + t.value for t in includes[role][1]], records, schedule_size
+            )
+            for basis, role in CultivationCircuit._CORRECTIONS.items()
+        }
+
+        self._plaquettes = CultivationCircuit.__slice_into_plaquettes(
+            self._circuit, orientation, mirrored, schedule_size
         )
 
-        # Convert the measurements to be included in the observable into a frame.
+    @property
+    def observable_frame(self) -> dict[PauliBasis, dict[int, frozenset[Measurement]]]:
+        """Return, for each part (X or Z) of the observable, the frame of its corrections."""
+        return {basis: dict(frame) for basis, frame in self._observable_frame.items()}
+
+    @staticmethod
+    def __include_role(instruction: stim.CircuitInstruction) -> str:
+        """Return the role of an OBSERVABLE_INCLUDE among its comma-separated tags."""
+        known = {*CultivationCircuit._CORRECTIONS.values(), CultivationCircuit._REPRESENTATIVE}
+        roles = known.intersection(instruction.tag.split(","))
+        if len(roles) != 1:
+            raise TQECError(
+                f"Expected exactly one of {sorted(known)} in the tag of "
+                f"OBSERVABLE_INCLUDE[{instruction.tag}] "
+                f"in {CultivationCircuit._STATIC_CIRCUIT.name}."
+            )
+        return roles.pop()
+
+    def __to_frame(
+        self, indices: list[int], records: list[tuple[int, int]], schedule_size: int
+    ) -> dict[int, frozenset[Measurement]]:
+        """Convert indices of ``records`` into measurements, grouped by layer.
+
+        The offset of each measurement is relative to the end of the layer it occurs in.
+        """
         frame: dict[int, set[Measurement]] = {}
-        for index in sorted(observable_include):
+        for index in sorted(indices):
             moment, qubit = records[index]
             layer = moment // schedule_size
             later = sum(
@@ -144,16 +189,7 @@ class CultivationCircuit:
             )
             measurement = Measurement(self._circuit.qubit_map.i2q[qubit], -(later + 1))
             frame.setdefault(layer, set()).add(measurement)
-        self._observable_frame = {w: frozenset(ms) for w, ms in frame.items()}
-
-        self._plaquettes = CultivationCircuit.__slice_into_plaquettes(
-            self._circuit, orientation, mirrored, schedule_size
-        )
-
-    @property
-    def observable_frame(self) -> dict[int, frozenset[Measurement]]:
-        """Return the frame of measurements to be included in an observable."""
-        return dict(self._observable_frame)
+        return {layer: frozenset(ms) for layer, ms in frame.items()}
 
     @property
     def observable_representative(self) -> dict[GridQubit, PauliBasis]:

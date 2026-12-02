@@ -76,13 +76,20 @@ class CultivationBlock:
         representative = self._circuit.observable_representative
         return {qubit + anchor: basis for qubit, basis in representative.items()}
 
-    def observable_at(self, layer: BaseLayer | None, k: int) -> frozenset[Measurement]:
+    def observable_at(
+        self,
+        layer: BaseLayer | None,
+        k: int,
+        bases: frozenset[PauliBasis] = frozenset({PauliBasis.X, PauliBasis.Z}),
+    ) -> frozenset[Measurement]:
         """Return the measurements of ``layer`` to be included in the observable.
 
         Args:
             layer: a layer of the materialized block. Only the layers of the static circuit
                 can contain measurements to be included in the observable.
             k: scaling factor.
+            bases: the parts of the observable (X and/or Z) whose corrections are included.
+                Defaults to both, i.e. a Y observable.
 
         Returns:
             the measurements, with qubits in the coordinates of the block and offsets
@@ -90,15 +97,16 @@ class CultivationBlock:
 
         """
         index = next((i for i, own in enumerate(self._plaquette_layers) if own is layer), None)
-        frame = self._circuit.observable_frame
+        measurements: frozenset[Measurement] = frozenset()
 
-        if index is not None and index in frame:
+        if index is not None:
             anchor = self._cultivation_anchor(k)
-            measurements = iter(m.offset_spatially_by(anchor.x, anchor.y) for m in frame[index])
-        else:
-            measurements = iter(())
+            frame = self._circuit.observable_frame
+            for basis in bases:
+                layer_frame = frame[basis].get(index, frozenset())
+                measurements ^= {m.offset_spatially_by(anchor.x, anchor.y) for m in layer_frame}
 
-        return frozenset(measurements)
+        return measurements
 
     def _cultivation_anchor(self, k: int) -> PhysicalQubitPosition2D:
         """Position, in the coordinates of the block, where the cultivation circuit is anchored."""
@@ -181,7 +189,7 @@ class CultivationBlock:
     def materialise(self, k: int) -> Block:
         """Turn this `CultivationBlock` into a `Block` based on the scaling factor k.
 
-        The 11 layers of the static circuit are packed at the top of the lower two `Block`
+        The 10 layers of the static circuit are packed at the top of the lower two `Block`
         with the expansion layer as the first layer of the third `Block`.
 
         Args:
