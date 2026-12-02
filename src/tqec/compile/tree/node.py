@@ -72,6 +72,9 @@ class AnnotationContext:
     cultivation_blocks: Mapping[int, Mapping[LayoutPosition2D, CultivationBlock]] = field(
         default_factory=dict
     )
+    cultivation_observables: Mapping[LayoutPosition2D, tuple[BlockPosition2D, int, str]] = field(
+        default_factory=dict
+    )
 
 
 class LayerNode:
@@ -275,8 +278,10 @@ class LayerNode:
                     local_qubit_map[q]: global_qubit_map[q] for q in local_qubit_map.qubits
                 }
                 mapped_circuit = base_circuit.map_qubit_indices(qubit_indices_mapping)
-                for annotation in annotations.detectors + annotations.observables:
-                    mapped_circuit.append_annotation(annotation.to_instruction())
+                for detector in annotations.detectors:
+                    mapped_circuit.append_annotation(detector.to_instruction())
+                for observable in annotations.observables:
+                    mapped_circuit.append_annotation(observable.to_instruction(global_qubit_map))
                 mapped_circuit.append_annotation(
                     stim.CircuitInstruction(
                         "SHIFT_COORDS", [], StimCoordinates(0, 0, 1).to_stim_coordinates()
@@ -367,6 +372,24 @@ class LayerNode:
                                         leaf_dict.setdefault(leaves[0], []).append(
                                             (expansion_partial, ObservableComponent.EXPANSION)
                                         )
+
+                        # Observables of the cultivation towers
+                        for position, block in ctx.cultivation_blocks.get(z, {}).items():
+                            block_position, index, tag = ctx.cultivation_observables[position]
+                            frame_partial = partial(
+                                _annotate_cultivation_frame_at_node,
+                                position=position,
+                                block=block,
+                                block_position=block_position,
+                                k=k,
+                                observable_index=index,
+                                tag=tag,
+                                closed=True,
+                            )
+                            for leaf in leaves:
+                                leaf_dict.setdefault(leaf, []).append(
+                                    (frame_partial, ObservableComponent.CULTIVATION)
+                                )
 
                 for child, next_child in itertools.pairwise(self._children):
                     circ = child._generate_circuits_with_potential_polygons_stream(

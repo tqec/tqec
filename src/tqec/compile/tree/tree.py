@@ -4,13 +4,15 @@ import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import stim
 
+from tqec.compile.blocks.positioning import LayoutCubePosition2D
+
 if TYPE_CHECKING:
     from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
-    from tqec.compile.blocks.positioning import LayoutPosition2D
+    from tqec.compile.blocks.positioning import BlockPosition2D, LayoutPosition2D
 
 from typing_extensions import override
 
@@ -20,11 +22,15 @@ from tqec.compile.blocks.layers.atomic.layout import LayoutLayer
 from tqec.compile.blocks.layers.composed.sequenced import SequencedLayers
 from tqec.compile.detectors.database import CURRENT_DATABASE_VERSION, DetectorDatabase
 from tqec.compile.observables.abstract_observable import AbstractObservable
-from tqec.compile.observables.builder import ObservableBuilder
+from tqec.compile.observables.builder import ObservableBuilder, ObservableComponent
 from tqec.compile.tree.annotations import LayerTreeAnnotations, Polygon
 from tqec.compile.tree.annotators.circuit import AnnotateCircuitOnLayerNode
 from tqec.compile.tree.annotators.detectors import AnnotateDetectorsOnLayerNode
-from tqec.compile.tree.annotators.observables import annotate_observable
+from tqec.compile.tree.annotators.observables import (
+    _annotate_cultivation_frame_at_node,
+    annotate_observable,
+    get_ordered_leaves,
+)
 from tqec.compile.tree.annotators.polygons import AnnotatePolygonOnLayerNode
 from tqec.compile.tree.node import AnnotationContext, LayerNode, NodeWalker
 from tqec.post_processing.shift import shift_to_only_positive
@@ -122,6 +128,20 @@ class LayerTree:
         self._slices_with_temporal_hadamard_layer = slices_with_temporal_hadamard_layer or set()
         self._cultivation_blocks = cultivation_blocks or {}
 
+        # Tower <i> (from 1, ordered by position) gets the observable index M+i-1 and tag msc:<i>.
+        towers = sorted(
+            {p for blocks in self._cultivation_blocks.values() for p in blocks},
+            key=lambda p: cast(LayoutCubePosition2D, p).to_block_position(),
+        )
+        self._cultivation_observables: dict[LayoutPosition2D, tuple[BlockPosition2D, int, str]] = {
+            p: (
+                cast(LayoutCubePosition2D, p).to_block_position(),
+                len(self._abstract_observables) + i - 1,
+                f"msc:{i}",
+            )
+            for i, p in enumerate(towers, start=1)
+        }
+
     def to_dict(self) -> dict[str, Any]:
         """Return a dictionary representation of ``self``."""
         return {  # pragma: no cover
@@ -156,6 +176,22 @@ class LayerTree:
                 self._slices_with_temporal_hadamard_layer,
                 self._cultivation_blocks,
             )
+        for z, subtree_root in enumerate(self._root.children):
+            leaves = get_ordered_leaves(subtree_root)
+            for position, block in self._cultivation_blocks.get(z, {}).items():
+                block_position, index, tag = self._cultivation_observables[position]
+                for leaf in leaves:
+                    _annotate_cultivation_frame_at_node(
+                        leaf,
+                        position,
+                        block,
+                        block_position,
+                        k,
+                        index,
+                        ObservableComponent.CULTIVATION,
+                        tag,
+                        closed=True,
+                    )
 
     def _annotate_detectors(
         self,
@@ -503,6 +539,7 @@ class LayerTree:
                 self._observable_builder,
                 self._slices_with_temporal_hadamard_layer,
                 self._cultivation_blocks,
+                self._cultivation_observables,
             )
 
             try:

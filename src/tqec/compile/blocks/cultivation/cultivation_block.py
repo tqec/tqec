@@ -108,6 +108,10 @@ class CultivationBlock:
 
         return measurements
 
+    def is_final_layer(self, layer: BaseLayer | None) -> bool:
+        """Check whether ``layer`` is the final layer of the static cultivation circuit."""
+        return layer is self._plaquette_layers[-1]
+
     def _cultivation_anchor(self, k: int) -> PhysicalQubitPosition2D:
         """Position, in the coordinates of the block, where the cultivation circuit is anchored."""
         template = self._idling.template

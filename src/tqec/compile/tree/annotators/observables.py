@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from tqec.circuit.measurement import Measurement
 from tqec.circuit.measurement_map import MeasurementRecordsMap
+from tqec.circuit.qubit import GridQubit
 from tqec.compile.blocks.layers.atomic.layout import LayoutLayer
 from tqec.compile.blocks.positioning import LayoutPosition2D
 from tqec.compile.observables.abstract_observable import AbstractObservable
@@ -14,6 +15,7 @@ from tqec.compile.observables.builder import (
     get_observable_with_measurement_records,
 )
 from tqec.compile.specs.library.generators.expansion import SurfaceCodeExpansionLayer
+from tqec.plaquette.rpng import PauliBasis
 from tqec.utils.position import BlockPosition2D
 
 if TYPE_CHECKING:
@@ -153,13 +155,21 @@ def _annotate_cultivation_frame_at_node(
     k: int,
     observable_index: int,
     component: ObservableComponent,
+    tag: str = "",
+    closed: bool = False,
 ) -> None:
-    """Include the frame measurements of ``block`` performed by ``node`` in the observable."""
+    """Include the frame measurements of ``block`` performed by ``node`` in the observable.
+
+    If ``closed``, the representative is also included at the final layer of the static circuit.
+    """
     assert component == ObservableComponent.CULTIVATION
     if isinstance(node._layer, LayoutLayer):
-        measurements = block.observable_at(node._layer.layers.get(position), k)
+        layer = node._layer.layers.get(position)
+        measurements = block.observable_at(layer, k)
+        closing = closed and block.is_final_layer(layer)
+        paulis = block.observable_representative(k) if closing else {}
         _annotate_block_measurements_at_node(
-            node, measurements, block_position, k, observable_index
+            node, measurements, block_position, k, observable_index, paulis, tag
         )
 
 
@@ -169,9 +179,11 @@ def _annotate_block_measurements_at_node(
     block_position: BlockPosition2D,
     k: int,
     observable_index: int,
+    paulis: Mapping[GridQubit, PauliBasis] | None = None,
+    tag: str = "",
 ) -> None:
-    """Include ``measurements``, in the coordinates of a block, in the observable."""
-    if measurements:
+    """Include ``measurements`` and ``paulis``, in the coordinates of a block, in the observable."""
+    if measurements or paulis:
         assert isinstance(node._layer, LayoutLayer)
         template, _ = node._layer.to_template_and_plaquettes()
         shape = template.element_shape(k)
@@ -189,6 +201,8 @@ def _annotate_block_measurements_at_node(
                 observable_index,
                 [m.qubit for m in shifted],
                 [records[m.qubit][m.offset] for m in shifted],
+                {GridQubit(q.x + dx, q.y + dy): b for q, b in (paulis or {}).items()},
+                tag,
             )
         )
 

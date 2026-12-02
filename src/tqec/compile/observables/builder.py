@@ -1,7 +1,7 @@
 """Provides helper functions to add observables to circuits."""
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Protocol
 
@@ -9,12 +9,14 @@ import stim
 
 from tqec.circuit.measurement_map import MeasurementRecordsMap
 from tqec.circuit.qubit import GridQubit
+from tqec.circuit.qubit_map import QubitMap
 from tqec.compile.observables.abstract_observable import (
     AbstractObservable,
     CubeWithArms,
     PipeWithArms,
     PipeWithObservableBasis,
 )
+from tqec.plaquette.rpng import PauliBasis
 from tqec.templates.layout import LayoutTemplate
 from tqec.utils.exceptions import TQECError
 from tqec.utils.position import PlaquetteShape2D, Position3D
@@ -32,12 +34,16 @@ class Observable:
         measurement_offsets: The offsets of the measurements in the circuit.
             This should have the same length as `measured_qubits` and
             contain strictly negative values.
+        paulis: Pauli operators included in the observable where it is annotated.
+        tag: The tag of the ``OBSERVABLE_INCLUDE`` instruction.
 
     """
 
     observable_index: int
     measured_qubits: list[GridQubit]
     measurement_offsets: list[int]
+    paulis: Mapping[GridQubit, PauliBasis] = field(default_factory=dict)
+    tag: str = ""
 
     def __post_init__(self) -> None:
         if len(self.measured_qubits) != len(self.measurement_offsets):
@@ -47,12 +53,12 @@ class Observable:
         if any(m >= 0 for m in self.measurement_offsets):
             raise TQECError("Expected strictly negative measurement offsets.")
 
-    def to_instruction(self) -> stim.CircuitInstruction:
+    def to_instruction(self, qubit_map: QubitMap) -> stim.CircuitInstruction:
         """Return the ``stim`` instruction represented by ``self``."""
+        targets = [stim.target_rec(offset) for offset in sorted(self.measurement_offsets)]
+        targets += [stim.target_pauli(qubit_map[q], b.value) for q, b in self.paulis.items()]
         return stim.CircuitInstruction(
-            "OBSERVABLE_INCLUDE",
-            [stim.target_rec(offset) for offset in sorted(self.measurement_offsets)],
-            [self.observable_index],
+            "OBSERVABLE_INCLUDE", targets, [self.observable_index], tag=self.tag
         )
 
 
