@@ -1,22 +1,28 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import cast
 
 import stim
 from typing_extensions import override
 
 from tqec.circuit.measurement_map import MeasurementRecordsMap
 from tqec.circuit.schedule import ScheduledCircuit
+from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
 from tqec.compile.blocks.cultivation.cultivation_circuit import CultivationCircuit
 from tqec.compile.blocks.layers.atomic.layout import LayoutLayer
+from tqec.compile.blocks.positioning import LayoutCubePosition2D, LayoutPosition2D
 from tqec.compile.detectors.compute import compute_detectors_for_fixed_radius
 from tqec.compile.detectors.database import DetectorDatabase
+from tqec.compile.specs.library.generators.expansion import SurfaceCodeExpansionLayer
 from tqec.compile.tree.annotations import DetectorAnnotation
 from tqec.compile.tree.node import LayerNode, NodeWalker
 from tqec.plaquette import Plaquette, PlaquetteQubits
 from tqec.plaquette.plaquette import Plaquettes
 from tqec.templates.base import Template
 from tqec.utils.exceptions import TQECError
+from tqec.utils.position import BlockPosition2D
 
 _EMPTY = Plaquette("EMPTY", PlaquetteQubits([], []), ScheduledCircuit.from_circuit(stim.Circuit()))
 
@@ -172,6 +178,9 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
         detector_database: DetectorDatabase | None = None,
         lookback: int = 2,
         parallel_process_count: int = 1,
+        cultivation_blocks: Mapping[int, Mapping[LayoutPosition2D, CultivationBlock]] | None = None,
+        cultivation_observables: Mapping[LayoutPosition2D, tuple[BlockPosition2D, int, str]]
+        | None = None,
     ):
         """Walker computing and annotating detectors on leaf nodes.
 
@@ -198,6 +207,9 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
                 1 for sequential processing, >1 for parallel processing using
                 ``parallel_process_count`` processes, and -1 for using all available
                 CPU cores. Default to 1.
+            cultivation_blocks: the cultivation blocks of the computation, by slice and position.
+            cultivation_observables: the block position, index and tag of the observable of each
+                cultivation tower, by position.
 
         """
         if lookback < 1:
@@ -211,6 +223,12 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
         self._lookback_size = lookback
         self._lookback_stack = LookbackStack()
         self._parallel_process_count = parallel_process_count
+        self._cultivation_towers = {
+            p: (b, (cultivation_observables or {})[p][2])
+            for blocks in (cultivation_blocks or {}).values()
+            for p, b in blocks.items()
+        }
+        self._complementary_gap_windows: dict[LayoutPosition2D, int] = {}
 
     @override
     def visit_node(self, node: LayerNode) -> None:
@@ -243,10 +261,48 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
             parallel_process_count=self._parallel_process_count,
         )
 
+        shape, increments = template.element_shape(self._k), template.get_increments()
+        width, height = shape.x * increments.x, shape.y * increments.y
+        for position, layer in node._layer.layers.items():
+            if position in self._cultivation_towers and isinstance(
+                layer, SurfaceCodeExpansionLayer
+            ):
+                self._complementary_gap_windows[position] = CultivationBlock.GAP_ROUNDS
+        regions = {
+            cast(LayoutCubePosition2D, p).to_block_position(): self._cultivation_towers[p][1]
+            for p, rounds in self._complementary_gap_windows.items()
+            if rounds > 0
+        }
         for detector in detectors:
+            x, y = detector.coordinates.x, detector.coordinates.y
+            tag = regions.get(BlockPosition2D(int(x // width), int(y // height)))
             annotations.detectors.append(
-                DetectorAnnotation.from_detector(detector, measurement_records)
+                DetectorAnnotation.from_detector(
+                    detector, measurement_records, "" if tag is None else f"{tag},complementary-gap"
+                )
             )
+        self._complementary_gap_windows = {
+            p: rounds - 1 for p, rounds in self._complementary_gap_windows.items()
+        }
+
+        for position, layer in node._layer.layers.items():
+            if position in self._cultivation_towers:
+                block, tag = self._cultivation_towers[position]
+                found = [(d, f"{tag},{t}") for d, t in block.detectors_at(layer, self._k)]
+                if isinstance(layer, SurfaceCodeExpansionLayer):
+                    found += [
+                        (d, f"{tag},complementary-gap") for d in block.bridging_detectors(self._k)
+                    ]
+                if found:
+                    _, _, records = self._lookback_stack.lookback(block.detector_lookback)
+                    origin = cast(LayoutCubePosition2D, position).to_block_position()
+                    dx, dy = origin.x * width, origin.y * height
+                    for d, t in found:
+                        annotations.detectors.append(
+                            DetectorAnnotation.from_detector(
+                                d.offset_spatially_by(dx, dy), records, t
+                            )
+                        )
 
     @override
     def enter_node(self, node: LayerNode) -> None:

@@ -27,7 +27,6 @@ from tqec.compile.tree.annotations import LayerTreeAnnotations, Polygon
 from tqec.compile.tree.annotators.circuit import AnnotateCircuitOnLayerNode
 from tqec.compile.tree.annotators.detectors import AnnotateDetectorsOnLayerNode
 from tqec.compile.tree.annotators.observables import (
-    CULTIVATION_GAP_ROUNDS,
     _annotate_cultivation_frame_at_node,
     annotate_observable,
     get_ordered_leaves,
@@ -192,7 +191,7 @@ class LayerTree:
                         index,
                         ObservableComponent.CULTIVATION,
                         tag,
-                        closing=position not in blocks and i == CULTIVATION_GAP_ROUNDS - 1,
+                        closing=position not in blocks and i == block.GAP_ROUNDS - 1,
                     )
 
     def _annotate_detectors(
@@ -213,6 +212,8 @@ class LayerTree:
                 detector_database,
                 lookback,
                 parallel_process_count,
+                self._cultivation_blocks,
+                self._cultivation_observables,
             )
         )
         # The database will have been updated inside the above function, and here at
@@ -521,6 +522,8 @@ class LayerTree:
                     detector_database,
                     lookback,
                     parallel_process_count,
+                    self._cultivation_blocks,
+                    self._cultivation_observables,
                 )
                 if manhattan_radius > 0
                 else None

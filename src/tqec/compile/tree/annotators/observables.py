@@ -24,9 +24,6 @@ if TYPE_CHECKING:
     from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
     from tqec.compile.tree.node import LayerNode
 
-CULTIVATION_GAP_ROUNDS = 4
-"""Rounds, starting from the expansion one, over which the complementary gap is computed."""
-
 
 def get_ordered_leaves(root: LayerNode) -> list[LayerNode]:
     """Return the leaves of the tree in time order."""

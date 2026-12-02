@@ -31,7 +31,6 @@ from tqec.compile.observables.builder import (
 )
 from tqec.compile.tree.annotations import LayerNodeAnnotations, Polygon
 from tqec.compile.tree.annotators.observables import (
-    CULTIVATION_GAP_ROUNDS,
     _annotate_cultivation_frame_at_node,
     _annotate_expansion_at_node,
     _annotate_observable_at_node,
@@ -390,8 +389,7 @@ class LayerNode:
                                     k=k,
                                     observable_index=index,
                                     tag=tag,
-                                    closing=position not in blocks
-                                    and i == CULTIVATION_GAP_ROUNDS - 1,
+                                    closing=position not in blocks and i == block.GAP_ROUNDS - 1,
                                 )
                                 leaf_dict.setdefault(leaf, []).append(
                                     (frame_partial, ObservableComponent.CULTIVATION)
