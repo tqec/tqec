@@ -8,36 +8,34 @@ from tqec.post_processing.surface_code_layout import (
 )
 from tqec.utils.exceptions import TQECError
 
+_D3_DATA_QUBITS = frozenset((float(x), float(y)) for x in (1, 3, 5) for y in (1, 3, 5))
 
-def test_layout_of_a_distance_two_style_patch() -> None:
-    circuit = stim.Circuit("""
-        QUBIT_COORDS(1, 1) 0
-        QUBIT_COORDS(3, 1) 1
-        QUBIT_COORDS(2, 0) 2
-        QUBIT_COORDS(2, 2) 3
-        RX 2
-        R 0 1 3
-        TICK
-        CX 2 0 1 3
-        CZ 3 0
-        TICK
-        MX 2
-        M 3
-        TICK
-        MX 2
-        M 3 0 1
-    """)
+
+def _check(basis: str, *support: tuple[int, int]) -> StabilizerCheck:
+    return StabilizerCheck(basis, frozenset((float(x), float(y)) for x, y in support))
+
+
+# Each check acts on its diagonal data neighbours. X measure qubits have an H before the first CX.
+_D3_CHECKS = {
+    (0.0, 4.0): _check("Z", (1, 3), (1, 5)),
+    (2.0, 0.0): _check("X", (1, 1), (3, 1)),
+    (2.0, 2.0): _check("Z", (1, 1), (1, 3), (3, 1), (3, 3)),
+    (2.0, 4.0): _check("X", (1, 3), (1, 5), (3, 3), (3, 5)),
+    (4.0, 2.0): _check("X", (3, 1), (3, 3), (5, 1), (5, 3)),
+    (4.0, 4.0): _check("Z", (3, 3), (3, 5), (5, 3), (5, 5)),
+    (4.0, 6.0): _check("X", (3, 5), (5, 5)),
+    (6.0, 2.0): _check("Z", (5, 1), (5, 3)),
+}
+
+
+@pytest.mark.parametrize("basis", ["x", "z"])
+def test_exact_layout_of_the_distance_three_stim_rotated_memory(basis: str) -> None:
+    circuit = stim.Circuit.generated(f"surface_code:rotated_memory_{basis}", distance=3, rounds=2)
     layout = surface_code_memory_layout(circuit)
-    assert layout == SurfaceCodeLayout(
-        data_qubits=frozenset({(1.0, 1.0), (3.0, 1.0)}),
-        checks={
-            (2.0, 0.0): StabilizerCheck("X", frozenset({(1.0, 1.0)})),
-            (2.0, 2.0): StabilizerCheck("Z", frozenset({(3.0, 1.0), (1.0, 1.0)})),
-        },
-    )
+    assert layout == SurfaceCodeLayout(data_qubits=_D3_DATA_QUBITS, checks=_D3_CHECKS)
     data, checks = layout
     assert data == layout.data_qubits
-    assert checks[(2.0, 0.0)].basis == "X"
+    assert checks == layout.checks
 
 
 @pytest.mark.parametrize("basis", ["x", "z"])
@@ -65,10 +63,13 @@ def _circuit(first_round: str = "CX 1 0", header: str = "") -> stim.Circuit:
     return stim.Circuit(header + _VALID.format(first_round=first_round))
 
 
-def test_valid_minimal_circuit() -> None:
-    data, checks = surface_code_memory_layout(_circuit())
+@pytest.mark.parametrize(
+    ("first_round", "basis"), [("CX 1 0", "X"), ("CX 0 1", "Z"), ("CZ 1 0", "Z"), ("CZ 0 1", "Z")]
+)
+def test_valid_minimal_circuit(first_round: str, basis: str) -> None:
+    data, checks = surface_code_memory_layout(_circuit(first_round))
     assert data == {(0.0, 0.0)}
-    assert checks == {(1.0, 0.0): StabilizerCheck("X", frozenset({(0.0, 0.0)}))}
+    assert checks == {(1.0, 0.0): StabilizerCheck(basis, frozenset({(0.0, 0.0)}))}
 
 
 @pytest.mark.parametrize(
