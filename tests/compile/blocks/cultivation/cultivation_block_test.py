@@ -1,3 +1,5 @@
+import re
+
 import pytest
 import stim
 
@@ -234,3 +236,60 @@ def test_double_s_gate(convention: Convention, kind: str) -> None:
 
     # Logical qubit prepared in the |+> state. Applying a pair of S-states gives Z|+> = |->.
     assert observables.all()
+
+
+@pytest.mark.parametrize("dz", [-2, 0, 3])
+def test_observable_with_towers_at_the_bottom(dz: int) -> None:
+    """Check the observable when the cultivation towers are the lowest part of the block graph."""
+    graph = BlockGraph("double S gate")
+
+    # Prepare a logical qubit in the X-basis at the same time as the top of the towers.
+    for z, basis in enumerate("XZX"):
+        graph.add_cube(Position3D(0, 0, z + dz), "XZ" + basis)
+    for z in range(2):
+        graph.add_pipe(Position3D(0, 0, z + dz), Position3D(0, 0, z + dz + 1))
+
+    # Perform lattice surgery between the logical qubit and the two cultivated qubits.
+    previous = Position3D(0, 0, dz + 1)
+    for x in (1, 2):
+        tower, cap = Position3D(x, 0, dz), Position3D(x, 0, dz + 1)
+        graph.add_cube(tower, "XZT")
+        graph.add_cube(cap, "XZX")
+        graph.add_pipe(tower, cap)
+        graph.add_pipe(previous, cap, "OZX")
+        previous = cap
+
+    compiled = compile_block_graph(graph, observables="auto")
+    circuit = compiled.generate_stim_circuit(k=3, manhattan_radius=0)
+    assert circuit.num_observables == 1
+
+    measurements = circuit.compile_sampler().sample(1_000)
+    converter = circuit.compile_m2d_converter(skip_reference_sample=True)
+    _, observables = converter.convert(measurements=measurements, separate_observables=True)
+
+    # The logical qubit goes from |+> to Z|+> = |->, hence an X-observable of 1 in every shot.
+    assert observables.all()
+
+
+@pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
+@pytest.mark.parametrize("kind", ["XZT", "ZXT"])
+def test_crumble_url_tracks_observable(convention: Convention, kind: str) -> None:
+    """Check that the Crumble URL contains the same observable as the generated circuit."""
+    graph = _capped_tower_graph(kind)
+    tower = next(cube for cube in graph.cubes if cube.is_cultivation_tower)
+    compiled = compile_block_graph(graph, convention, observables=None)
+    compiled._observables = [AbstractObservable(cultivation_towers=frozenset({tower}))]
+
+    circuit = compiled.generate_stim_circuit(k=3, manhattan_radius=0)
+    urls = (
+        circuit.to_crumble_url(),
+        compiled.generate_crumble_url(k=3, manhattan_radius=0, add_polygons=True),
+    )
+
+    # Extract the records of every OBSERVABLE_INCLUDE (abbreviated as OI by Crumble).
+    expected, actual = (
+        [sorted(re.findall(r"rec\[-\d+\]", oi)) for oi in re.findall(r"OI\(0\)[^;]*", url)]
+        for url in urls
+    )
+    assert expected
+    assert actual == expected
