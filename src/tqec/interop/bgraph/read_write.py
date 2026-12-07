@@ -122,7 +122,14 @@ def write_bgraph(
             raise NotImplementedError(
                 "Exporting conditional cubes to BGRAPH file is not yet supported."
             )
-        scaled_position = scale_position(cube.position)
+
+        position = cube.position
+        if isinstance(cube.kind, CultivationTower):
+            # The position of a cultivation tower in a BGRAPH file points to its bottom.
+            # In TQEC, the position points to its top.
+            position = position.shift_in_direction(Direction3D.Z, 1 - cube.kind.height)
+        scaled_position = scale_position(position)
+
         cube_id = (*(int(i) for i in scaled_position.as_array()),)
         write_ids[cube] = cube_id
         x, y, z = cube_id

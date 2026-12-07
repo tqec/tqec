@@ -209,6 +209,9 @@ class CultivationTower(Enum):
     XZC = "XZT"
     ZXC = "ZXT"
 
+    def __str__(self) -> str:
+        return self.value
+
     @property
     def height(self) -> int:
         """Number of consecutive cubes in time this tower occupies, ending at its own position."""
