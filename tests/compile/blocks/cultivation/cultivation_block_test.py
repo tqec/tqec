@@ -38,7 +38,7 @@ def _generate(kind: str, convention: Convention, k: int) -> stim.Circuit:
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
 def test_rejects_too_small_k(convention: Convention) -> None:
-    with pytest.raises(TQECError, match="use k >= 3"):
+    with pytest.raises(TQECError, match="strictly larger target distance"):
         _generate("XZT", convention, k=2)
 
 
@@ -194,7 +194,7 @@ def test_cultivation_frame_fixes_sign_of_logical_y(
     # - the lattice surgery inside the static cultivation circuit.
     # - the expansion layer in the top block of the tower.
     # All eigenstates must be +1 with Pauli-frame correction included.
-    assert not observables.any()
+    assert not observables[:, 0].any()
 
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
@@ -226,8 +226,8 @@ def test_double_s_gate(convention: Convention, kind: str) -> None:
     compiled = compile_block_graph(graph, convention, observables="auto")
     circuit = compiled.generate_stim_circuit(k=3, manhattan_radius=0)
 
-    # Generated circuit should contain a single observable: the main X-observable.
-    assert circuit.num_observables == 1
+    # Generated circuit should contain the main X-observable, and one observable per tower.
+    assert circuit.num_observables == 3
 
     # Perform a sampling of the main X-observable with Stim.
     measurements = circuit.compile_sampler().sample(1_000)
@@ -235,7 +235,7 @@ def test_double_s_gate(convention: Convention, kind: str) -> None:
     _, observables = converter.convert(measurements=measurements, separate_observables=True)
 
     # Logical qubit prepared in the |+> state. Applying a pair of S-states gives Z|+> = |->.
-    assert observables.all()
+    assert observables[:, 0].all()
 
 
 @pytest.mark.parametrize("dz", [-2, 0, 3])
@@ -261,14 +261,14 @@ def test_observable_with_towers_at_the_bottom(dz: int) -> None:
 
     compiled = compile_block_graph(graph, observables="auto")
     circuit = compiled.generate_stim_circuit(k=3, manhattan_radius=0)
-    assert circuit.num_observables == 1
+    assert circuit.num_observables == 3
 
     measurements = circuit.compile_sampler().sample(1_000)
     converter = circuit.compile_m2d_converter(skip_reference_sample=True)
     _, observables = converter.convert(measurements=measurements, separate_observables=True)
 
     # The logical qubit goes from |+> to Z|+> = |->, hence an X-observable of 1 in every shot.
-    assert observables.all()
+    assert observables[:, 0].all()
 
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
