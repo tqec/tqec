@@ -9,9 +9,9 @@ from tqec.compile.observables.fixed_boundary_builder import (
 from tqec.compile.observables.fixed_bulk_builder import FIXED_BULK_OBSERVABLE_BUILDER
 from tqec.compile.specs.base import MagicStateCultivation
 from tqec.compile.specs.library.fixed_boundary import (
-    FIXED_BOUNDARY_CUBE_BUILDER,
-    FIXED_BOUNDARY_CULTIVATION_BUILDER,
-    FIXED_BOUNDARY_PIPE_BUILDER,
+    FixedBoundaryCubeBuilder,
+    FixedBoundaryCultivationBuilder,
+    FixedBoundaryPipeBuilder,
 )
 from tqec.compile.specs.library.fixed_bulk import (
     FixedBulkCubeBuilder,
@@ -22,6 +22,7 @@ from tqec.compile.specs.library.generators.schedules import (
     DEFAULT_SCHEDULE_FAMILY,
     PlaquetteScheduleFamily,
 )
+from tqec.plaquette.compilation.base import IdentityPlaquetteCompiler
 
 if TYPE_CHECKING:
     from tqec.compile.observables.builder import ObservableBuilder
@@ -70,17 +71,21 @@ def fixed_bulk_convention(
     )
 
 
-FIXED_BULK_CONVENTION = fixed_bulk_convention()
-FIXED_BOUNDARY_CONVENTION = Convention(
-    "fixed_boundary",
-    ConventionBuilders(
-        FIXED_BOUNDARY_CUBE_BUILDER,
-        FIXED_BOUNDARY_PIPE_BUILDER,
-        FIXED_BOUNDARY_CULTIVATION_BUILDER,
-        FIXED_BOUNDARY_OBSERVABLE_BUILDER,
-    ),
-)
+def fixed_boundary_convention(flipping: bool = False) -> Convention:
+    """Create a fixed-boundary convention configured with a schedule reversal."""
+    return Convention(
+        "fixed_boundary_flipping" if flipping else "fixed_boundary",
+        ConventionBuilders(
+            FixedBoundaryCubeBuilder(IdentityPlaquetteCompiler, flipping=flipping),
+            FixedBoundaryPipeBuilder(IdentityPlaquetteCompiler, flipping=flipping),
+            FixedBoundaryCultivationBuilder(IdentityPlaquetteCompiler),
+            FIXED_BOUNDARY_OBSERVABLE_BUILDER,
+        ),
+    )
 
+
+FIXED_BULK_CONVENTION = fixed_bulk_convention()
+FIXED_BOUNDARY_CONVENTION = fixed_boundary_convention()
 ALL_CONVENTIONS = {
     conv.name: conv
     for conv in [
