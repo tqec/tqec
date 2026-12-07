@@ -217,3 +217,14 @@ def test_si_1000_repeat_block() -> None:
             DEPOLARIZE1(0.002) 4 5 6 7
         }
     """)
+
+
+def test_si1000_waiting_for_mr_targets_waiting_qubits() -> None:
+    model = NoiseModel.si1000(1e-3)
+    noisy = model.noisy_circuit(stim.Circuit("M 0\nH 1"), system_qubits={0, 1})
+    assert noisy == stim.Circuit("""
+        M(0.005) 0
+        H 1
+        DEPOLARIZE1(0.0001) 1
+        DEPOLARIZE1(0.002) 1
+    """)

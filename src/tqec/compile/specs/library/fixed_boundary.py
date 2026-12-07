@@ -126,7 +126,10 @@ def _get_block(
 
 class FixedBoundaryCubeBuilder(CubeBuilder):
     def __init__(
-        self, compiler: PlaquetteCompiler, translator: RPNGTranslator = DefaultRPNGTranslator()
+        self,
+        compiler: PlaquetteCompiler,
+        translator: RPNGTranslator = DefaultRPNGTranslator(),
+        flipping: bool = False,
     ) -> None:
         """Implement the :class:`.CubeBuilder` interface for the fixed boundary convention.
 
@@ -139,9 +142,12 @@ class FixedBoundaryCubeBuilder(CubeBuilder):
             compiler: compiler used to compile :class:`.Plaquette` instances returned from the
                 provided ``translator``.
             translator: translator to obtain :class:`.Plaquette` instances from a RPNG description.
+            flipping: flag controlling whether the plaquette schedule reversal should use
+                the flipping approach (i.e. scheduled moments are flipped along the vertical axis)
+                or the legacy approach (i.e. scheduled moments are completely reversed).
 
         """
-        self._generator = FixedBoundaryConventionGenerator(translator, compiler)
+        self._generator = FixedBoundaryConventionGenerator(translator, compiler, flipping)
 
     def _get_template_and_plaquettes_generator(
         self, spec: CubeSpec
@@ -202,7 +208,10 @@ class FixedBoundaryCubeBuilder(CubeBuilder):
 
 class FixedBoundaryPipeBuilder(PipeBuilder):
     def __init__(
-        self, compiler: PlaquetteCompiler, translator: RPNGTranslator = DefaultRPNGTranslator()
+        self,
+        compiler: PlaquetteCompiler,
+        translator: RPNGTranslator = DefaultRPNGTranslator(),
+        flipping: bool = True,
     ) -> None:
         """Implement the :class:`.PipeBuilder` interface for the fixed boundary convention.
 
@@ -215,9 +224,12 @@ class FixedBoundaryPipeBuilder(PipeBuilder):
             compiler: compiler used to compile :class:`.Plaquette` instances returned from the
                 provided ``translator``.
             translator: translator to obtain :class:`.Plaquette` instances from a RPNG description.
+            flipping: flag controlling whether the plaquette schedule reversal should use
+                the flipping approach (i.e. scheduled moments are flipped along the vertical axis)
+                or the legacy approach (i.e. scheduled moments are completely reversed).
 
         """
-        self._generator = FixedBoundaryConventionGenerator(translator, compiler)
+        self._generator = FixedBoundaryConventionGenerator(translator, compiler, flipping)
 
     @override
     def __call__(self, spec: PipeSpec, block_temporal_height: LinearFunction) -> Block:

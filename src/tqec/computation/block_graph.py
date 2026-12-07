@@ -442,6 +442,7 @@ class BlockGraph:
                     f"branches, but has a pipe in the {pipe.direction} direction."
                 )
             self._validate_conditional_branch_walls(cube, pipe)
+            self._validate_cultivation_tower_walls(cube, pipe)
             return
 
         # Check the color matching conditions
@@ -495,6 +496,14 @@ class BlockGraph:
                         f"Conditional cube {cube} has branch {branch} with mismatched "
                         f"colors with pipe {pipe}."
                     )
+
+    def _validate_cultivation_tower_walls(self, cube: Cube, pipe: Pipe) -> None:
+        """Check that the walls of a ``CultivationTower`` match the walls of its connecting pipe."""
+        if isinstance(cube.kind, CultivationTower):
+            for direction in (Direction3D.X, Direction3D.Y):
+                pipe_color = pipe.kind.get_basis_along(direction, pipe.at_head(cube.position))
+                if pipe_color != cube.kind.get_basis_along(direction):
+                    raise TQECError(f"Cube {cube} has mismatched colors with pipe {pipe}.")
 
     def to_zx_graph(self) -> PositionedZX:
         """Convert the block graph to a positioned PyZX graph.
