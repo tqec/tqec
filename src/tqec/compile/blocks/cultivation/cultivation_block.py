@@ -70,6 +70,11 @@ class CultivationBlock:
         self._part = part
 
     @property
+    def is_bottom(self) -> bool:
+        """Check whether this is the bottom `CultivationBlock` of its `CultivationTower`."""
+        return self._part == CultivationBlock.Part.ONE
+
+    @property
     def scalable_shape(self) -> PhysicalQubitScalable2D:
         """Shape of the surface code patch over which the cultivation is performed."""
         return self._idling.scalable_shape

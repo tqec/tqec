@@ -72,9 +72,9 @@ class AnnotationContext:
     cultivation_blocks: Mapping[int, Mapping[LayoutPosition2D, CultivationBlock]] = field(
         default_factory=dict
     )
-    cultivation_observables: Mapping[LayoutPosition2D, tuple[BlockPosition2D, int, str]] = field(
-        default_factory=dict
-    )
+    cultivation_observables: Mapping[
+        tuple[int, LayoutPosition2D], tuple[BlockPosition2D, int, str]
+    ] = field(default_factory=dict)
 
 
 class LayerNode:
@@ -379,7 +379,7 @@ class LayerNode:
                             **ctx.cultivation_blocks.get(z - 1, {}),
                             **blocks,
                         }.items():
-                            block_position, index, tag = ctx.cultivation_observables[position]
+                            block_position, index, tag = ctx.cultivation_observables[z, position]
                             for i, leaf in enumerate(leaves):
                                 frame_partial = partial(
                                     _annotate_cultivation_frame_at_node,

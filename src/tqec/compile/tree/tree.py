@@ -157,19 +157,33 @@ class LayerTree:
         self._slices_with_temporal_hadamard_layer = slices_with_temporal_hadamard_layer or set()
         self._cultivation_blocks = cultivation_blocks or {}
 
-        # Tower <i> (from 1, ordered by position) gets the observable index M+i-1 and tag msc:<i>.
+        # Tower <i> (from 1, ordered by position then time) gets the observable index M+i-1 and tag
+        # msc:<i>, at each of the 3 slices that it spans.
         towers = sorted(
-            {p for blocks in self._cultivation_blocks.values() for p in blocks},
-            key=lambda p: cast(LayoutCubePosition2D, p).to_block_position(),
+            (
+                (z, p)
+                for z, blocks in self._cultivation_blocks.items()
+                for p, block in blocks.items()
+                if block.is_bottom
+            ),
+            key=lambda tower: (cast(LayoutCubePosition2D, tower[1]).to_block_position(), tower[0]),
         )
-        self._cultivation_observables: dict[LayoutPosition2D, tuple[BlockPosition2D, int, str]] = {
-            p: (
+        self._cultivation_observables: dict[
+            tuple[int, LayoutPosition2D], tuple[BlockPosition2D, int, str]
+        ] = {
+            (z + dz, p): (
                 cast(LayoutCubePosition2D, p).to_block_position(),
                 len(self._abstract_observables) + i - 1,
                 f"msc:{i}",
             )
-            for i, p in enumerate(towers, start=1)
+            for i, (z, p) in enumerate(towers, start=1)
+            for dz in range(3)
         }
+
+    @property
+    def _subtree_to_z(self) -> dict[LayerNode, int]:
+        """Return the z-slice of each subtree."""
+        return {subtree_root: z for z, subtree_root in enumerate(self._root.children)}
 
     def to_dict(self) -> dict[str, Any]:
         """Return a dictionary representation of ``self``."""
@@ -209,7 +223,7 @@ class LayerTree:
             leaves = get_ordered_leaves(subtree_root)
             blocks = self._cultivation_blocks.get(z, {})
             for position, block in {**self._cultivation_blocks.get(z - 1, {}), **blocks}.items():
-                block_position, index, tag = self._cultivation_observables[position]
+                block_position, index, tag = self._cultivation_observables[z, position]
                 for i, leaf in enumerate(leaves):
                     _annotate_cultivation_frame_at_node(
                         leaf,
@@ -243,6 +257,7 @@ class LayerTree:
                 parallel_process_count,
                 self._cultivation_blocks,
                 self._cultivation_observables,
+                self._subtree_to_z,
             )
         )
         # The database will have been updated inside the above function, and here at
@@ -578,6 +593,7 @@ class LayerTree:
                     parallel_process_count,
                     self._cultivation_blocks,
                     self._cultivation_observables,
+                    self._subtree_to_z,
                 )
                 if manhattan_radius > 0
                 else None
@@ -589,11 +605,9 @@ class LayerTree:
             if include_qubit_coords:
                 yield annotations.qubit_map.to_circuit()
 
-            subtree_to_z = {subtree_root: z for (z, subtree_root) in enumerate(self._root.children)}
-
             ctx = AnnotationContext(
                 detectors_walker,
-                subtree_to_z,
+                self._subtree_to_z,
                 self._abstract_observables,
                 self._observable_builder,
                 self._slices_with_temporal_hadamard_layer,

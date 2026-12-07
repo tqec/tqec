@@ -179,8 +179,11 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
         lookback: int = 2,
         parallel_process_count: int = 1,
         cultivation_blocks: Mapping[int, Mapping[LayoutPosition2D, CultivationBlock]] | None = None,
-        cultivation_observables: Mapping[LayoutPosition2D, tuple[BlockPosition2D, int, str]]
+        cultivation_observables: Mapping[
+            tuple[int, LayoutPosition2D], tuple[BlockPosition2D, int, str]
+        ]
         | None = None,
+        subtree_to_z: Mapping[LayerNode, int] | None = None,
     ):
         """Walker computing and annotating detectors on leaf nodes.
 
@@ -209,7 +212,8 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
                 CPU cores. Default to 1.
             cultivation_blocks: the cultivation blocks of the computation, by slice and position.
             cultivation_observables: the block position, index and tag of the observable of each
-                cultivation tower, by position.
+                cultivation tower, by slice and position.
+            subtree_to_z: the slice of each subtree of the computation.
 
         """
         if lookback < 1:
@@ -224,10 +228,13 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
         self._lookback_stack = LookbackStack()
         self._parallel_process_count = parallel_process_count
         self._cultivation_towers = {
-            p: (b, (cultivation_observables or {})[p][2])
-            for blocks in (cultivation_blocks or {}).values()
+            (z + dz, p): (b, (cultivation_observables or {})[z + dz, p][2])
+            for z, blocks in (cultivation_blocks or {}).items()
             for p, b in blocks.items()
+            for dz in range(2)  # The slice of the block, and the next one for the expansion.
         }
+        self._subtree_to_z = subtree_to_z or {}
+        self._z = 0
         self._complementary_gap_windows: dict[LayoutPosition2D, int] = {}
 
     @override
@@ -263,13 +270,14 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
 
         shape, increments = template.element_shape(self._k), template.get_increments()
         width, height = shape.x * increments.x, shape.y * increments.y
+        cultivation_towers = {
+            p: tower for (z, p), tower in self._cultivation_towers.items() if z == self._z
+        }
         for position, layer in node._layer.layers.items():
-            if position in self._cultivation_towers and isinstance(
-                layer, SurfaceCodeExpansionLayer
-            ):
+            if position in cultivation_towers and isinstance(layer, SurfaceCodeExpansionLayer):
                 self._complementary_gap_windows[position] = CultivationBlock.GAP_ROUNDS
         regions = {
-            cast(LayoutCubePosition2D, p).to_block_position(): self._cultivation_towers[p][1]
+            cast(LayoutCubePosition2D, p).to_block_position(): cultivation_towers[p][1]
             for p, rounds in self._complementary_gap_windows.items()
             if rounds > 0
         }
@@ -286,8 +294,8 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
         }
 
         for position, layer in node._layer.layers.items():
-            if position in self._cultivation_towers:
-                block, tag = self._cultivation_towers[position]
+            if position in cultivation_towers:
+                block, tag = cultivation_towers[position]
                 found = [(d, f"{tag},{t}") for d, t in block.detectors_at(layer, self._k)]
                 if isinstance(layer, SurfaceCodeExpansionLayer):
                     found += [
@@ -308,6 +316,7 @@ class AnnotateDetectorsOnLayerNode(NodeWalker):
     def enter_node(self, node: LayerNode) -> None:
         if node.is_repeated:
             self._lookback_stack.enter_repeat_block()
+        self._z = self._subtree_to_z.get(node, self._z)
 
     @override
     def exit_node(self, node: LayerNode) -> None:

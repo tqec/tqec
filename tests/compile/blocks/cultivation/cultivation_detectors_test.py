@@ -13,7 +13,7 @@ from tqec.compile.convention import Convention
 from tqec.computation.block_graph import BlockGraph
 from tqec.utils.enums import Orientation
 from tqec.utils.noise_model import NoiseModel
-from tqec.utils.position import Position3D
+from tqec.utils.position import Direction3D, Position3D
 
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
@@ -105,14 +105,25 @@ def test_fault_distance_of_double_s_gate() -> None:
     assert len(errors) == 3
 
 
-def test_tags_of_towers() -> None:
+@pytest.mark.parametrize(
+    "towers",
+    [
+        pytest.param({Position3D(2, 0, 2): "XZT", Position3D(0, 0, 2): "XZT"}, id="side by side"),
+        pytest.param({Position3D(0, 0, 6): "XZT", Position3D(0, 0, 2): "XZT"}, id="same spot"),
+        pytest.param(
+            {Position3D(0, 0, 6): "ZXT", Position3D(0, 0, 2): "XZT"},
+            id="same spot, other orientation",
+        ),
+    ],
+)
+def test_tags_of_towers(towers: dict[Position3D, str]) -> None:
     """Check that the detectors and observables of each cultivation tower have their own tag."""
     # Two separate cultivation towers, added in the reverse order of their positions.
     graph = BlockGraph("two towers")
-    for x in (2, 0):
-        tower, cap = Position3D(x, 0, 2), Position3D(x, 0, 3)
-        graph.add_cube(tower, "XZT")
-        graph.add_cube(cap, "XZX")
+    for tower, kind in towers.items():
+        cap = tower.shift_in_direction(Direction3D.Z, 1)
+        graph.add_cube(tower, kind)
+        graph.add_cube(cap, kind[:2] + "X")
         graph.add_pipe(tower, cap)
     compiled = compile_block_graph(graph, observables=None)
     circuit = compiled.generate_stim_circuit(k=3, database_path=None).flattened()
