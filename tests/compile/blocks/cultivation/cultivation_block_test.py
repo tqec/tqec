@@ -2,12 +2,21 @@ import pytest
 import stim
 
 from tqec.compile.compile import compile_block_graph
-from tqec.compile.convention import FIXED_BOUNDARY_CONVENTION, FIXED_BULK_CONVENTION, Convention
+from tqec.compile.convention import (
+    FIXED_BOUNDARY_CONVENTION,
+    FIXED_BULK_CONVENTION,
+    Convention,
+    fixed_boundary_convention,
+)
 from tqec.computation.block_graph import BlockGraph
 from tqec.utils.exceptions import TQECError
 from tqec.utils.position import Position3D
 
-CONVENTIONS = (FIXED_BULK_CONVENTION, FIXED_BOUNDARY_CONVENTION)
+CONVENTIONS = (
+    FIXED_BULK_CONVENTION,
+    FIXED_BOUNDARY_CONVENTION,
+    fixed_boundary_convention(flipping=True),
+)
 
 
 def _tower(kind: str) -> BlockGraph:
@@ -46,14 +55,7 @@ def _qubits(circuit: stim.Circuit, *names: str) -> set[int]:
     }
 
 
-@pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
-@pytest.mark.parametrize("kind", ["XZT", "ZXT"])
-@pytest.mark.parametrize("k", [3, 4])
-def test_logical_y_survives_expansion(convention: Convention, kind: str, k: int) -> None:
-    """Check that the cultivation tower produces an eigenstate of logical-Y."""
-    # Prepare a circuit with a single cultivation capped by a logical-X measurement.
-    circuit = _generate(kind, convention, k).flattened()
-
+def _y_observable_expectation(circuit: stim.Circuit, kind: str, k: int) -> float:
     # Identify the indices of ticks
     ticks = [m for m in range(len(circuit)) if circuit[m].name == "TICK"]
 
@@ -83,8 +85,59 @@ def test_logical_y_survives_expansion(convention: Convention, kind: str, k: int)
     # Request Stim to simulate the circuit, ensuring we have an eigenstate of the logical-Y.
     simulator = stim.TableauSimulator()
     simulator.do(lower_rounds)
+    return simulator.peek_observable_expectation(y_observable)
+
+
+@pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
+@pytest.mark.parametrize("kind", ["XZT", "ZXT"])
+@pytest.mark.parametrize("k", [3, 4])
+def test_logical_y_survives_expansion(convention: Convention, kind: str, k: int) -> None:
+    """Check that the cultivation tower produces an eigenstate of logical-Y."""
+    # Prepare a circuit with a single cultivation capped by a logical-X measurement.
+    circuit = _generate(kind, convention, k).flattened()
+
     # Exact sign of the eigenstate depends on the byproducts of
     # - the lattice surgery inside the static cultivation circuit.
     # - the expansion layer in the top block of the tower.
     # (cfr. observable-tracking)
-    assert abs(simulator.peek_observable_expectation(y_observable)) == 1
+    assert abs(_y_observable_expectation(circuit, kind, k)) == 1
+
+
+@pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
+@pytest.mark.parametrize("kind", ["XZT", "ZXT"])
+@pytest.mark.parametrize("k", [3, 4])
+def test_lattice_surgery_with_tower(convention: Convention, kind: str, k: int) -> None:
+    """Check the circuit generation when the cultivation tower is involved in a lattice surgery."""
+    graph = BlockGraph("cultivation w/ teleportation surgery")
+
+    # Identify the wall colors
+    dx, dy, pipe = (1, 0, "OZX") if kind == "XZT" else (0, 1, "ZOX")
+    walls = kind[:2]
+
+    # Prepare a logical qubit in the X-basis and measure it in the X-basis.
+    for z, basis in enumerate("XZZZX"):
+        graph.add_cube(Position3D(0, 0, z), walls + basis)
+    for z in range(4):
+        graph.add_pipe(Position3D(0, 0, z), Position3D(0, 0, z + 1))
+
+    # Perform lattice surgery between the logical qubit and the cultivated qubit.
+    tower, cap = Position3D(dx, dy, 2), Position3D(dx, dy, 3)
+    graph.add_cube(tower, kind)
+    graph.add_cube(cap, walls + "X")
+    graph.add_pipe(tower, cap)
+    graph.add_pipe(Position3D(0, 0, 3), cap, pipe)
+
+    graph.validate()
+
+    circuit = (
+        compile_block_graph(graph, convention, observables=None)
+        .generate_stim_circuit(k=k, manhattan_radius=0)
+        .flattened()
+    )
+
+    assert abs(_y_observable_expectation(circuit, kind, k)) == 1
+
+
+def test_generates_crumble_url() -> None:
+    compiled = compile_block_graph(_tower("XZT"), observables=None)
+    assert compiled.generate_crumble_url(k=3, manhattan_radius=0, add_polygons=True)
