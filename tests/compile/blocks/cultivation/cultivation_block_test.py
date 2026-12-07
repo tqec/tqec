@@ -8,6 +8,7 @@ from tqec.compile.convention import (
     Convention,
     fixed_boundary_convention,
 )
+from tqec.compile.observables.abstract_observable import AbstractObservable
 from tqec.computation.block_graph import BlockGraph
 from tqec.utils.exceptions import TQECError
 from tqec.utils.position import Position3D
@@ -19,7 +20,7 @@ CONVENTIONS = (
 )
 
 
-def _tower(kind: str) -> BlockGraph:
+def _capped_tower_graph(kind: str) -> BlockGraph:
     graph = BlockGraph("cultivation")
     tower, cap = Position3D(0, 0, 2), Position3D(0, 0, 3)
     graph.add_cube(tower, kind)
@@ -29,7 +30,7 @@ def _tower(kind: str) -> BlockGraph:
 
 
 def _generate(kind: str, convention: Convention, k: int) -> stim.Circuit:
-    compiled = compile_block_graph(_tower(kind), convention, observables=None)
+    compiled = compile_block_graph(_capped_tower_graph(kind), convention, observables=None)
     return compiled.generate_stim_circuit(k=k, manhattan_radius=0)
 
 
@@ -40,7 +41,7 @@ def test_rejects_too_small_k(convention: Convention) -> None:
 
 
 def test_layer_tree_requires_k() -> None:
-    compiled = compile_block_graph(_tower("XZT"), observables=None)
+    compiled = compile_block_graph(_capped_tower_graph("XZT"), observables=None)
     with pytest.raises(TQECError, match="A value of k is required"):
         compiled.to_layer_tree()
 
@@ -55,7 +56,7 @@ def _qubits(circuit: stim.Circuit, *names: str) -> set[int]:
     }
 
 
-def _y_observable_expectation(circuit: stim.Circuit, kind: str, k: int) -> float:
+def _y_observable(circuit: stim.Circuit, kind: str, k: int) -> stim.PauliString:
     # Identify the indices of ticks
     ticks = [m for m in range(len(circuit)) if circuit[m].name == "TICK"]
 
@@ -82,10 +83,7 @@ def _y_observable_expectation(circuit: stim.Circuit, kind: str, k: int) -> float
         y_observable[data_qubits[xs[k], y]] = y_axis_wall
     y_observable[data_qubits[xs[k], ys[k]]] = "Y"
 
-    # Request Stim to simulate the circuit, ensuring we have an eigenstate of the logical-Y.
-    simulator = stim.TableauSimulator()
-    simulator.do(lower_rounds)
-    return simulator.peek_observable_expectation(y_observable)
+    return y_observable
 
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
@@ -95,12 +93,22 @@ def test_logical_y_survives_expansion(convention: Convention, kind: str, k: int)
     """Check that the cultivation tower produces an eigenstate of logical-Y."""
     # Prepare a circuit with a single cultivation capped by a logical-X measurement.
     circuit = _generate(kind, convention, k).flattened()
+    y_observable = _y_observable(circuit, kind, k)
 
-    # Exact sign of the eigenstate depends on the byproducts of
+    # Identify the indices of ticks
+    ticks = [m for m in range(len(circuit)) if circuit[m].name == "TICK"]
+    # Separate the lower rounds (excl. the destructive measurements of the final round)
+    lower_rounds = circuit[: ticks[-7]]
+    # Request Stim to simulate the lower_rounds of the circuit (excl. the destructive final round),
+    simulator = stim.TableauSimulator()
+    simulator.do(lower_rounds)
+
+    # Ensure we have an eigenstate of the logical-Y.
+    # n.b. the exact sign of the eigenstate depends on the byproducts of
     # - the lattice surgery inside the static cultivation circuit.
     # - the expansion layer in the top block of the tower.
-    # (cfr. observable-tracking)
-    assert abs(_y_observable_expectation(circuit, kind, k)) == 1
+    # (cfr. test_cultivation_frame_fixes_sign_of_logical_y)
+    assert abs(simulator.peek_observable_expectation(y_observable)) == 1
 
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
@@ -134,10 +142,95 @@ def test_lattice_surgery_with_tower(convention: Convention, kind: str, k: int) -
         .generate_stim_circuit(k=k, manhattan_radius=0)
         .flattened()
     )
+    y_observable = _y_observable(circuit, kind, k)
 
-    assert abs(_y_observable_expectation(circuit, kind, k)) == 1
+    # Identify the indices of ticks
+    ticks = [m for m in range(len(circuit)) if circuit[m].name == "TICK"]
+    # Separate the lower rounds (excl. the destructive measurements of the final round)
+    lower_rounds = circuit[: ticks[-7]]
+    # Request Stim to simulate the lower_rounds of the circuit (excl. the destructive final round),
+    simulator = stim.TableauSimulator()
+    simulator.do(lower_rounds)
+
+    assert abs(simulator.peek_observable_expectation(y_observable)) == 1
 
 
 def test_generates_crumble_url() -> None:
-    compiled = compile_block_graph(_tower("XZT"), observables=None)
+    compiled = compile_block_graph(_capped_tower_graph("XZT"), observables=None)
     assert compiled.generate_crumble_url(k=3, manhattan_radius=0, add_polygons=True)
+
+
+@pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
+@pytest.mark.parametrize("kind", ["XZT", "ZXT"])
+@pytest.mark.parametrize("k", [3, 4])
+def test_cultivation_frame_fixes_sign_of_logical_y(
+    convention: Convention, kind: str, k: int
+) -> None:
+    """Check that the cultivation tower produces the +1 eigenstate of logical-Y, given its frame."""
+    # Prepare a circuit with a single cultivation capped by a logical-X measurement.
+    graph = _capped_tower_graph(kind)
+    tower = next(cube for cube in graph.cubes if cube.is_cultivation_tower)
+    compiled = compile_block_graph(graph, convention, observables=None)
+    compiled._observables = [AbstractObservable(cultivation_towers=frozenset({tower}))]
+    circuit = compiled.generate_stim_circuit(k=k, manhattan_radius=0).flattened()
+    y_observable = _y_observable(circuit, kind, k)
+
+    # Separate the final round (containing the destructive measurements in the cap)
+    ticks = [m for m in range(len(circuit)) if circuit[m].name == "TICK"]
+    lower_rounds = circuit[: ticks[-7]]
+
+    # Append the Y-observable at the end of the cultivation (excl. final destructive round)
+    lower_rounds.append("MPP", stim.target_combined_paulis(y_observable))
+    lower_rounds.append("OBSERVABLE_INCLUDE", [stim.target_rec(-1)], 0)
+
+    # Perform a sampling of the Y-observable with Stim.
+    measurements = lower_rounds.compile_sampler().sample(1_000)
+    converter = lower_rounds.compile_m2d_converter(skip_reference_sample=True)
+    _, observables = converter.convert(measurements=measurements, separate_observables=True)
+
+    # Exact sign of the eigenstate depends on the byproducts of
+    # - the lattice surgery inside the static cultivation circuit.
+    # - the expansion layer in the top block of the tower.
+    # All eigenstates must be +1 with Pauli-frame correction included.
+    assert not observables.any()
+
+
+@pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
+@pytest.mark.parametrize("kind", ["XZT", "ZXT"])
+def test_double_s_gate(convention: Convention, kind: str) -> None:
+    """Check that a pair of cultivation towers acts like a logical-Z."""
+    walls = kind[:2]
+    dx, dy, pipe = (1, 0, "OZX") if kind == "XZT" else (0, 1, "ZOX")
+    graph = BlockGraph("double S gate")
+
+    # Prepare a logical qubit in the X-basis and measure it in the X-basis.
+    for z, basis in enumerate("XZZZX"):
+        graph.add_cube(Position3D(0, 0, z), walls + basis)
+    for z in range(4):
+        graph.add_pipe(Position3D(0, 0, z), Position3D(0, 0, z + 1))
+
+    # Perform lattice surgery between the logical qubit and the two cultivated qubits.
+    previous = Position3D(0, 0, 3)
+    for i in (1, 2):
+        tower, cap = Position3D(i * dx, i * dy, 2), Position3D(i * dx, i * dy, 3)
+        graph.add_cube(tower, kind)
+        graph.add_cube(cap, walls + "X")
+        graph.add_pipe(tower, cap)
+        graph.add_pipe(previous, cap, pipe)
+        previous = cap
+
+    graph.validate()
+
+    compiled = compile_block_graph(graph, convention, observables="auto")
+    circuit = compiled.generate_stim_circuit(k=3, manhattan_radius=0)
+
+    # Generated circuit should contain a single observable: the main X-observable.
+    assert circuit.num_observables == 1
+
+    # Perform a sampling of the main X-observable with Stim.
+    measurements = circuit.compile_sampler().sample(1_000)
+    converter = circuit.compile_m2d_converter(skip_reference_sample=True)
+    _, observables = converter.convert(measurements=measurements, separate_observables=True)
+
+    # Logical qubit prepared in the |+> state. Applying a pair of S-states gives Z|+> = |->.
+    assert observables.all()
