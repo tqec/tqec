@@ -160,7 +160,8 @@ class ExpansionTemplate(QubitTemplate):
         rows, cols = numpy.indices((target_distance, target_distance))
 
         # Prepare the RESETs for the LU case
-        resets = numpy.where(cols >= rows, Basis.X, Basis.Z).astype(object)
+        resets = numpy.full((target_distance, target_distance), Basis.Z, dtype=numpy.object_)
+        resets[cols >= rows] = Basis.X
         resets[
             target_distance - self._source_distance :, target_distance - self._source_distance :
         ] = None
@@ -180,7 +181,8 @@ class ExpansionTemplate(QubitTemplate):
         expansion_indices = self.instantiate(k)
         plaquette_indices = QubitTemplate.instantiate(self, k)
         data_resets = self._get_data_resets(target_distance)
-        padded = numpy.pad(data_resets, 1, constant_values=None)
+        padded = numpy.full((target_distance + 2, target_distance + 2), None, dtype=numpy.object_)
+        padded[1:-1, 1:-1] = data_resets
         for row, col in numpy.ndindex(expansion_indices.shape):
             corners = tuple(padded[row : row + 2, col : col + 2].ravel())
             kind = (int(plaquette_indices[row, col]), corners)
