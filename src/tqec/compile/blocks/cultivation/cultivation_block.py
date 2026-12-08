@@ -163,15 +163,16 @@ class CultivationBlock:
             the ``Block`` implementing this `CultivationBlock` at scale ``k``.
 
         """
-        distance = 2 * k + 1
+        # Compute the number of rounds based on the block_temporal_height rather than the distance.
+        rounds = self._height.integer_eval(k) + 2
 
-        if 2 * distance < len(self._layers):
+        if 2 * rounds < len(self._layers):
             raise TQECError(
                 f"Cultivation needs {len(self._layers)} rounds but two blocks only hold "
-                f"{2 * distance} at k={k}; use k >= {CultivationBlock.MINIMAL_K_REQUIRED}."
+                f"{2 * rounds} at k={k}; use k >= {CultivationBlock.MINIMAL_K_REQUIRED}."
             )
 
-        split = max(0, len(self._layers) - distance)
+        split = max(0, len(self._layers) - rounds)
 
         match self._part:
             case CultivationBlock.Part.ONE:
@@ -179,7 +180,7 @@ class CultivationBlock:
             case CultivationBlock.Part.TWO:
                 layers = self._layers[split:]
 
-        idle_count: int = distance - len(layers)
+        idle_count: int = rounds - len(layers)
         start = self._idling if idle_count > 0 else layers[0]
         final = layers[-1] if layers else self._idling
 

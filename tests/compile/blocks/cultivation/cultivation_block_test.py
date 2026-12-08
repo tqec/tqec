@@ -11,6 +11,7 @@ from tqec.compile.convention import (
 from tqec.computation.block_graph import BlockGraph
 from tqec.utils.exceptions import TQECError
 from tqec.utils.position import Position3D
+from tqec.utils.scale import LinearFunction
 
 CONVENTIONS = (
     FIXED_BULK_CONVENTION,
@@ -35,8 +36,20 @@ def _generate(kind: str, convention: Convention, k: int) -> stim.Circuit:
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
 def test_rejects_too_small_k(convention: Convention) -> None:
-    with pytest.raises(TQECError, match="use k >= 3"):
+    with pytest.raises(TQECError, match="two blocks only hold 10 at k=2"):
         _generate("XZT", convention, k=2)
+
+
+@pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
+def test_shorter_blocks(convention: Convention) -> None:
+    """Check that the cultivation is split according to the temporal height of the blocks."""
+    compiled = compile_block_graph(
+        _tower("XZT"),
+        convention,
+        observables=None,
+        block_temporal_height=LinearFunction(2, -3),
+    )
+    assert compiled.generate_stim_circuit(k=4, manhattan_radius=0)
 
 
 def test_layer_tree_requires_k() -> None:

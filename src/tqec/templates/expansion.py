@@ -1,6 +1,7 @@
 """Defines templates representing the expansion of logical qubits."""
 
 from collections.abc import Sequence
+from typing import Any
 
 import numpy
 from numpy import typing as npt
@@ -37,6 +38,21 @@ class ExpansionTemplate(QubitTemplate):
         # Mirroring only applies to HORIZONTAL patches; VERTICAL ones are transposed instead.
         self._mirrored = mirrored_horizontal and orientation == Orientation.HORIZONTAL
         self._source_distance = source_distance
+
+    # An ExpansionTemplate has an orientation and can be mirrored, unlike the QubitTemplate.
+    # Override the __eq__(..) and __hash__(..) to avoid distinguish them properly.
+    @override
+    def __eq__(self, value: Any) -> bool:
+        return (
+            super().__eq__(value)
+            and self._orientation == value._orientation
+            and self._mirrored == value._mirrored
+            and self._source_distance == value._source_distance
+        )
+
+    @override
+    def __hash__(self) -> int:
+        return hash((super().__hash__(), self._orientation, self._mirrored, self._source_distance))
 
     def _inside_source(self, target_distance: int, row: int, col: int) -> int:
         """Convert the row/col to describe its location w.r.t. the source patch.
