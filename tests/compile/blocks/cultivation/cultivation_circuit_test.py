@@ -18,14 +18,16 @@ PLACEMENTS = [
 def test_observable_frame(orientation: Orientation, mirrored: bool) -> None:
     """Check the frame observable in the CultivationCircuit."""
     circuit = CultivationCircuit(orientation, mirrored, schedule_size=7)
-    frame = circuit.observable_frame
 
-    assert frame
-    for layer, measurements in frame.items():
-        # Every measurement belongs to an existing layer, on a qubit used by that layer.
-        assert measurements
-        qubits = circuit.plaquettes[layer].circuit.qubits
-        assert all(m.qubit in qubits and m.offset < 0 for m in measurements)
+    # The Pauli-frame is split between the corrections of the X and Z parts of the observable.
+    assert circuit.observable_frame.keys() == {PauliBasis.X, PauliBasis.Z}
+    for frame in circuit.observable_frame.values():
+        assert frame
+        for layer, measurements in frame.items():
+            # Every measurement belongs to an existing layer, on a qubit used by that layer.
+            assert measurements
+            qubits = circuit.plaquettes[layer].circuit.qubits
+            assert all(m.qubit in qubits and m.offset < 0 for m in measurements)
 
 
 @pytest.mark.parametrize("orientation, mirrored", PLACEMENTS)

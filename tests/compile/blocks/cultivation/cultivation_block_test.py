@@ -39,7 +39,7 @@ def _generate(kind: str, convention: Convention, k: int) -> stim.Circuit:
 
 @pytest.mark.parametrize("convention", CONVENTIONS, ids=str)
 def test_rejects_too_small_k(convention: Convention) -> None:
-    with pytest.raises(TQECError, match="two blocks only hold 10 at k=2"):
+    with pytest.raises(TQECError, match="strictly larger target distance"):
         _generate("XZT", convention, k=2)
 
 
