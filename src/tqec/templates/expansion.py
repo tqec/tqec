@@ -1,6 +1,7 @@
 """Defines templates representing the expansion of logical qubits."""
 
 from collections.abc import Sequence
+from typing import Any
 
 import numpy
 from numpy import typing as npt
@@ -37,6 +38,21 @@ class ExpansionTemplate(QubitTemplate):
         # Mirroring only applies to HORIZONTAL patches; VERTICAL ones are transposed instead.
         self._mirrored = mirrored_horizontal and orientation == Orientation.HORIZONTAL
         self._source_distance = source_distance
+
+    # An ExpansionTemplate has an orientation and can be mirrored, unlike the QubitTemplate.
+    # Override the __eq__(..) and __hash__(..) to avoid distinguish them properly.
+    @override
+    def __eq__(self, value: Any) -> bool:
+        return (
+            super().__eq__(value)
+            and self._orientation == value._orientation
+            and self._mirrored == value._mirrored
+            and self._source_distance == value._source_distance
+        )
+
+    @override
+    def __hash__(self) -> int:
+        return hash((super().__hash__(), self._orientation, self._mirrored, self._source_distance))
 
     def _inside_source(self, target_distance: int, row: int, col: int) -> int:
         """Convert the row/col to describe its location w.r.t. the source patch.
@@ -160,7 +176,8 @@ class ExpansionTemplate(QubitTemplate):
         rows, cols = numpy.indices((target_distance, target_distance))
 
         # Prepare the RESETs for the LU case
-        resets = numpy.where(cols >= rows, Basis.X, Basis.Z).astype(object)
+        resets = numpy.full((target_distance, target_distance), Basis.Z, dtype=numpy.object_)
+        resets[cols >= rows] = Basis.X
         resets[
             target_distance - self._source_distance :, target_distance - self._source_distance :
         ] = None
@@ -180,7 +197,8 @@ class ExpansionTemplate(QubitTemplate):
         expansion_indices = self.instantiate(k)
         plaquette_indices = QubitTemplate.instantiate(self, k)
         data_resets = self._get_data_resets(target_distance)
-        padded = numpy.pad(data_resets, 1, constant_values=None)
+        padded = numpy.full((target_distance + 2, target_distance + 2), None, dtype=numpy.object_)
+        padded[1:-1, 1:-1] = data_resets
         for row, col in numpy.ndindex(expansion_indices.shape):
             corners = tuple(padded[row : row + 2, col : col + 2].ravel())
             kind = (int(plaquette_indices[row, col]), corners)
