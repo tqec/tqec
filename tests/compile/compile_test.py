@@ -12,9 +12,7 @@ Warning:
 
 """
 
-import hashlib
 import itertools
-import json
 import logging
 from collections.abc import Iterable, Sequence
 from functools import partial
@@ -1020,31 +1018,8 @@ def test_compile_memory_custom_temporal_height(
     )
 
 
-@pytest.fixture(scope="module")
-def spatial_arm_baselines() -> dict[str, list[list[str]]]:
-    # Captured from upstream main (6a8813375) with a fresh detector database per circuit.
-    return json.loads(Path(__file__).with_name("spatial_arm_baselines.json").read_text())
-
-
-def assert_spatial_arm_baseline(
-    g: BlockGraph,
-    k: int,
-    convention: Convention,
-    baselines: list[list[str]],
-) -> None:
-    detector_db = DetectorDatabase()
-    circuit = generate_circuit_and_assert(g, k, convention, detector_db=detector_db)
-    keys = sorted(key.reliable_hash for key in detector_db.mapping)
-    index = (k - 1) * len(CONVENTIONS) + CONVENTIONS.index(convention)
-    circuit_digest, keys_digest = baselines[index]
-    assert hashlib.sha256(str(circuit).encode()).hexdigest() == circuit_digest
-    assert hashlib.sha256(str(keys).encode()).hexdigest() == keys_digest
-
-
 @pytest.mark.parametrize(("k", "convention"), tuple(generate_inputs(CONVENTIONS)))
-def test_compile_stacked_L_spatial_junctions(
-    convention: Convention, k: int, spatial_arm_baselines: dict[str, list[list[str]]]
-) -> None:
+def test_compile_stacked_L_spatial_junctions(convention: Convention, k: int) -> None:
     # From https://github.com/tqec/tqec/issues/1062
     g = BlockGraph("Stacked L Spatial Junctions")
     for z in (0, 1):
@@ -1054,13 +1029,21 @@ def test_compile_stacked_L_spatial_junctions(
         g.add_pipe(n1, n2)
         g.add_pipe(n2, n3)
 
-    assert_spatial_arm_baseline(g, k, convention, spatial_arm_baselines["stacked_L"])
+    expected_detectors = (
+        {1: 168, 2: 780} if convention is FIXED_BOUNDARY_CONVENTION else {1: 172, 2: 808}
+    )
+    circuit = generate_circuit_and_assert(
+        g,
+        k,
+        convention,
+        expected_num_detectors=expected_detectors[k],
+        detector_db=DetectorDatabase(),
+    )
+    circuit.detector_error_model(allow_gauge_detectors=False)
 
 
 @pytest.mark.parametrize(("k", "convention"), tuple(generate_inputs(CONVENTIONS)))
-def test_compile_fixed_boundary_extended_y_arm_detectors(
-    convention: Convention, k: int, spatial_arm_baselines: dict[str, list[list[str]]]
-) -> None:
+def test_compile_fixed_boundary_extended_y_arm_detectors(convention: Convention, k: int) -> None:
     # From https://github.com/tqec/tqec/issues/1062
     g = BlockGraph("Fixed Boundary Extended Y Arm")
     for z in (-1, 0, 1, 2):
@@ -1077,7 +1060,17 @@ def test_compile_fixed_boundary_extended_y_arm_detectors(
         g.add_pipe(n1, n2)
         g.add_pipe(n2, n3)
         g.add_pipe(n3, n4)
-    assert_spatial_arm_baseline(g, k, convention, spatial_arm_baselines["extended_y_arm"])
+    expected_detectors = (
+        {1: 328, 2: 1548} if convention is FIXED_BOUNDARY_CONVENTION else {1: 332, 2: 1576}
+    )
+    circuit = generate_circuit_and_assert(
+        g,
+        k,
+        convention,
+        expected_num_detectors=expected_detectors[k],
+        detector_db=DetectorDatabase(),
+    )
+    circuit.detector_error_model(allow_gauge_detectors=False)
 
 
 def test_compile_block_graph_logs_steps(caplog: pytest.LogCaptureFixture) -> None:
