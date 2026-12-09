@@ -57,6 +57,7 @@ def remap_qubit_indices(
                         target_qubit_map,
                         sort_key,
                     ),
+                    tag=instruction.tag,
                 )
             )
             continue
