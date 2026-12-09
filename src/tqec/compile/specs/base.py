@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from tqec.compile.blocks.block import Block
+from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
 from tqec.compile.specs.enums import SpatialArms
 from tqec.computation.block_graph import BlockGraph
 from tqec.computation.cube import Cube, CubeKind, ZXCube
@@ -173,3 +174,24 @@ class PipeSpec:
     pipe_kind: PipeKind
     has_spatial_up_or_down_pipe_in_timeslice: bool = False
     at_temporal_hadamard_layer: bool = False
+
+
+class MagicStateCultivation(Protocol):
+    """Protocol for building sequence of `Block` for a `CultivationTower` from its `CubeSpec`."""
+
+    def __call__(
+        self, spec: CubeSpec, block_temporal_height: LinearFunction
+    ) -> list[CultivationBlock | Block]:
+        """Produce a list of blocks for one cultivation tower, bottom to top.
+
+        Args:
+            spec: Specification of the cultivation tower in the block graph.
+            block_temporal_height: the number of rounds of stabilizer measurements in one block
+            (ignoring one layer for initialization and another for final measurement).
+
+        Returns:
+            a list of ``CultivationTower.height`` items: the two k-dependent ``CultivationBlock``
+            parts followed by the expansion memory ``Block`` at the tower's own position.
+
+        """
+        ...

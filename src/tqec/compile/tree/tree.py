@@ -4,9 +4,16 @@ import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import stim
+
+from tqec.compile.blocks.positioning import LayoutCubePosition2D
+
+if TYPE_CHECKING:
+    from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
+    from tqec.compile.blocks.positioning import BlockPosition2D, LayoutPosition2D
+
 from typing_extensions import override
 
 from tqec.circuit.qubit import GridQubit
@@ -15,11 +22,15 @@ from tqec.compile.blocks.layers.atomic.layout import LayoutLayer
 from tqec.compile.blocks.layers.composed.sequenced import SequencedLayers
 from tqec.compile.detectors.database import CURRENT_DATABASE_VERSION, DetectorDatabase
 from tqec.compile.observables.abstract_observable import AbstractObservable
-from tqec.compile.observables.builder import ObservableBuilder
+from tqec.compile.observables.builder import ObservableBuilder, ObservableComponent
 from tqec.compile.tree.annotations import LayerTreeAnnotations, Polygon
 from tqec.compile.tree.annotators.circuit import AnnotateCircuitOnLayerNode
 from tqec.compile.tree.annotators.detectors import AnnotateDetectorsOnLayerNode
-from tqec.compile.tree.annotators.observables import annotate_observable
+from tqec.compile.tree.annotators.observables import (
+    _annotate_cultivation_frame_at_node,
+    annotate_observable,
+    get_ordered_leaves,
+)
 from tqec.compile.tree.annotators.polygons import AnnotatePolygonOnLayerNode
 from tqec.compile.tree.node import AnnotationContext, LayerNode, NodeWalker
 from tqec.post_processing.shift import (
@@ -110,12 +121,13 @@ class LayerTree:
         abstract_observables: list[AbstractObservable] | None = None,
         annotations: Mapping[int, LayerTreeAnnotations] | None = None,
         slices_with_temporal_hadamard_layer: set[int] | None = None,
+        cultivation_blocks: Mapping[int, Mapping[LayoutPosition2D, CultivationBlock]] | None = None,
     ):
         """Represent a computation as a tree.
 
         Note:
             It is expected that the root is a
-            :class:`~tqec.compile.blocks.layer.composed.sequenced.SequencedLayers`
+            :class:`~tqec.compile.blocks.layers.composed.sequenced.SequencedLayers`
             with each of its children representing the computation on a timespan
             equivalent to the timespan of a cube.
 
@@ -134,6 +146,8 @@ class LayerTree:
                 individual observable has its own Hadamard pipe.
             observable_builder: the builder used to compute the qubits included in the logical
                 observables.
+            cultivation_blocks: the cultivation blocks of the computation, by slice and position.
+                Used to include the measurements of the static circuit into the logical observables.
 
         """
         self._root = LayerNode(root)
@@ -141,6 +155,35 @@ class LayerTree:
         self._annotations = dict(annotations) if annotations is not None else {}
         self._observable_builder = observable_builder
         self._slices_with_temporal_hadamard_layer = slices_with_temporal_hadamard_layer or set()
+        self._cultivation_blocks = cultivation_blocks or {}
+
+        # Tower <i> (from 1, ordered by position then time) gets the observable index M+i-1 and tag
+        # msc:<i>, at each of the 3 slices that it spans.
+        towers = sorted(
+            (
+                (z, p)
+                for z, blocks in self._cultivation_blocks.items()
+                for p, block in blocks.items()
+                if block.is_bottom
+            ),
+            key=lambda tower: (cast(LayoutCubePosition2D, tower[1]).to_block_position(), tower[0]),
+        )
+        self._cultivation_observables: dict[
+            tuple[int, LayoutPosition2D], tuple[BlockPosition2D, int, str]
+        ] = {
+            (z + dz, p): (
+                cast(LayoutCubePosition2D, p).to_block_position(),
+                len(self._abstract_observables) + i - 1,
+                f"msc:{i}",
+            )
+            for i, (z, p) in enumerate(towers, start=1)
+            for dz in range(3)
+        }
+
+    @property
+    def _subtree_to_z(self) -> dict[LayerNode, int]:
+        """Return the z-slice of each subtree."""
+        return {subtree_root: z for z, subtree_root in enumerate(self._root.children)}
 
     def to_dict(self) -> dict[str, Any]:
         """Return a dictionary representation of ``self``."""
@@ -174,7 +217,25 @@ class LayerTree:
                 obs_idx,
                 self._observable_builder,
                 self._slices_with_temporal_hadamard_layer,
+                self._cultivation_blocks,
             )
+        for z, subtree_root in enumerate(self._root.children):
+            leaves = get_ordered_leaves(subtree_root)
+            blocks = self._cultivation_blocks.get(z, {})
+            for position, block in {**self._cultivation_blocks.get(z - 1, {}), **blocks}.items():
+                block_position, index, tag = self._cultivation_observables[z, position]
+                for i, leaf in enumerate(leaves):
+                    _annotate_cultivation_frame_at_node(
+                        leaf,
+                        position,
+                        block,
+                        block_position,
+                        k,
+                        index,
+                        ObservableComponent.CULTIVATION,
+                        tag,
+                        closing=position not in blocks and i == block.GAP_ROUNDS - 1,
+                    )
 
     def _annotate_detectors(
         self,
@@ -194,6 +255,9 @@ class LayerTree:
                 detector_database,
                 lookback,
                 parallel_process_count,
+                self._cultivation_blocks,
+                self._cultivation_observables,
+                self._subtree_to_z,
             )
         )
         # The database will have been updated inside the above function, and here at
@@ -527,6 +591,9 @@ class LayerTree:
                     detector_database,
                     lookback,
                     parallel_process_count,
+                    self._cultivation_blocks,
+                    self._cultivation_observables,
+                    self._subtree_to_z,
                 )
                 if manhattan_radius > 0
                 else None
@@ -538,14 +605,14 @@ class LayerTree:
             if include_qubit_coords:
                 yield annotations.qubit_map.to_circuit()
 
-            subtree_to_z = {subtree_root: z for (z, subtree_root) in enumerate(self._root.children)}
-
             ctx = AnnotationContext(
                 detectors_walker,
-                subtree_to_z,
+                self._subtree_to_z,
                 self._abstract_observables,
                 self._observable_builder,
                 self._slices_with_temporal_hadamard_layer,
+                self._cultivation_blocks,
+                self._cultivation_observables,
             )
 
             try:

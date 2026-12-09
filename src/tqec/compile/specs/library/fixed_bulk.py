@@ -1,33 +1,40 @@
 import functools
 from collections.abc import Callable
+from typing import cast
 
 from typing_extensions import override
 
 from tqec.compile.blocks.block import Block
+from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
+from tqec.compile.blocks.cultivation.cultivation_circuit import CultivationCircuit
 from tqec.compile.blocks.layers.atomic.base import BaseLayer
 from tqec.compile.blocks.layers.atomic.plaquettes import PlaquetteLayer
+from tqec.compile.blocks.layers.composed import SequencedLayers
 from tqec.compile.blocks.layers.composed.base import BaseComposedLayer
 from tqec.compile.blocks.layers.composed.repeated import RepeatedLayer
 from tqec.compile.specs.base import (
     CubeBuilder,
     CubeSpec,
+    MagicStateCultivation,
     PipeBuilder,
     PipeSpec,
 )
 from tqec.compile.specs.enums import SpatialArms
-from tqec.compile.specs.library.generators.fixed_bulk import (
-    FixedBulkConventionGenerator,
-)
+from tqec.compile.specs.library.generators.expansion import SurfaceCodeExpansionLayer
+from tqec.compile.specs.library.generators.fixed_bulk import FixedBulkConventionGenerator
 from tqec.compile.specs.library.generators.schedules import (
     DEFAULT_SCHEDULE_FAMILY,
     PlaquetteScheduleFamily,
 )
-from tqec.computation.cube import ConditionalCubeKind, LeafCubeKind, ZXCube
+from tqec.compile.specs.library.generators.utils import PlaquetteMapper
+from tqec.computation.cube import ConditionalCubeKind, CultivationTower, LeafCubeKind, ZXCube
+from tqec.plaquette import RPNGDescription
 from tqec.plaquette.compilation.base import IdentityPlaquetteCompiler, PlaquetteCompiler
 from tqec.plaquette.plaquette import Plaquettes
 from tqec.plaquette.rpng.translators.base import RPNGTranslator
 from tqec.plaquette.rpng.translators.default import DefaultRPNGTranslator
 from tqec.templates.base import RectangularTemplate
+from tqec.templates.qubit import QubitTemplate
 from tqec.utils.enums import Basis, Orientation
 from tqec.utils.exceptions import TQECError
 from tqec.utils.position import Direction3D
@@ -104,6 +111,8 @@ class FixedBulkCubeBuilder(CubeBuilder):
             raise NotImplementedError("Y cube is not implemented.")
         elif isinstance(kind, ConditionalCubeKind):
             raise NotImplementedError("Conditional cube is not implemented.")
+        elif isinstance(kind, CultivationTower):
+            raise NotImplementedError("Cultivation tower is not implemented.")
         # else
         template, (init, repeat, measure) = self._get_template_and_plaquettes(spec)
         layers: list[BaseLayer | BaseComposedLayer] = [
@@ -423,5 +432,90 @@ class FixedBulkPipeBuilder(PipeBuilder):
         return self._get_spatial_regular_pipe_block(spec, block_temporal_height)
 
 
+class FixedBulkCultivationBuilder(MagicStateCultivation):
+    _SCHEDULE: int = 7
+    _MIRRORED_HORIZONTAL: bool = False
+
+    def __init__(
+        self,
+        compiler: PlaquetteCompiler = IdentityPlaquetteCompiler,
+        translator: RPNGTranslator | None = None,
+        schedule_family: PlaquetteScheduleFamily = DEFAULT_SCHEDULE_FAMILY,
+    ):
+        """Implement the :class:`.CultivationBuilder` interface for the fixed bulk convention.
+
+        This class provides an implementation of Magic State Cultivation support compatible
+        with the fixed-bulk convention.
+        """
+        self._generator: FixedBulkConventionGenerator = FixedBulkConventionGenerator(
+            translator or DefaultRPNGTranslator(schedule_family.measurement_schedule),
+            compiler,
+            schedule_family,
+        )
+        self._mapper = PlaquetteMapper(
+            translator or DefaultRPNGTranslator(schedule_family.measurement_schedule), compiler
+        )
+
+        self._template = cast(QubitTemplate, self._generator.get_memory_qubit_raw_template())
+        self._empty_plaquette = self._mapper.get_plaquette(RPNGDescription.empty())
+
+    @functools.cache
+    def __call__(
+        self, spec: CubeSpec, block_temporal_height: LinearFunction
+    ) -> list[CultivationBlock | Block]:
+        """Produce a list of blocks for one cultivation tower, bottom to top.
+
+        Args:
+            spec: Specification of the cultivation tower in the block graph.
+            block_temporal_height: the number of rounds of stabilizer measurements in one block
+            (ignoring one layer for initialization and another for final measurement).
+
+        Returns:
+            a list of ``CultivationTower.height`` items: the two k-dependent ``CultivationBlock``
+            parts followed by the expansion memory ``Block`` at the tower's own position.
+
+        """
+        assert isinstance(spec.kind, CultivationTower)
+
+        orientation = spec.kind.get_orientation()
+
+        cultivation_block_one, cultivation_block_two = CultivationBlock.get_cultivation_blocks(
+            orientation,
+            mirrored_horizontal=FixedBulkCultivationBuilder._MIRRORED_HORIZONTAL,
+            height=block_temporal_height,
+            schedule_size=FixedBulkCultivationBuilder._SCHEDULE,
+            template=self._template,
+            empty=self._empty_plaquette,
+        )
+
+        expanding_layer = SurfaceCodeExpansionLayer(
+            self._generator,
+            self._mapper,
+            orientation,
+            FixedBulkCultivationBuilder._MIRRORED_HORIZONTAL,
+            CultivationCircuit.SOURCE_DISTANCE,
+        )
+        stabilizing_layer = PlaquetteLayer(
+            self._template, self._generator.get_memory_qubit_plaquettes(orientation)
+        )
+        expansion_block = Block(
+            [
+                expanding_layer,
+                SequencedLayers(
+                    [
+                        stabilizing_layer,
+                        stabilizing_layer,
+                        stabilizing_layer,
+                        RepeatedLayer(stabilizing_layer, block_temporal_height - 3),
+                    ]
+                ),
+                stabilizing_layer,
+            ]
+        )
+
+        return [cultivation_block_one, cultivation_block_two, expansion_block]
+
+
 FIXED_BULK_CUBE_BUILDER: CubeBuilder = FixedBulkCubeBuilder(IdentityPlaquetteCompiler)
 FIXED_BULK_PIPE_BUILDER: PipeBuilder = FixedBulkPipeBuilder(IdentityPlaquetteCompiler)
+FIXED_BULK_CULTIVATION_BUILDER = FixedBulkCultivationBuilder(IdentityPlaquetteCompiler)
