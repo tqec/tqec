@@ -12,7 +12,9 @@ Warning:
 
 """
 
+import hashlib
 import itertools
+import json
 import logging
 from collections.abc import Iterable, Sequence
 from functools import partial
@@ -77,8 +79,8 @@ def generate_circuit_and_assert(
     debug_output_dir: str | Path | None = None,
     block_temporal_height: LinearFunction = _DEFAULT_BLOCK_REPETITIONS,
     detector_db: DetectorDatabase | None = None,
-    check_distance: bool = True,
-) -> None:
+    search_hypergraph: bool = False,
+) -> stim.Circuit:
     if debug_output_dir is not None:
         debug_output_dir = Path(debug_output_dir)
         debug_output_dir.mkdir(parents=True, exist_ok=True)
@@ -121,12 +123,19 @@ def generate_circuit_and_assert(
                 with open(svg_out_dir / f"{i}.svg", "w") as f:
                     f.write(svg_text)
 
-    logical_error = None
-    if check_distance:
+    if search_hypergraph:
+        # Keep correlated flag symptoms together in the search. The result is
+        # an upper bound on distance, so this check can catch shorter errors.
+        logical_error = noisy_circuit.search_for_undetectable_logical_errors(
+            dont_explore_detection_event_sets_with_size_above=6,
+            dont_explore_edges_with_degree_above=6,
+            dont_explore_edges_increasing_symptom_degree=False,
+            canonicalize_circuit_errors=True,
+        )
+    else:
         logical_error = noisy_circuit.shortest_graphlike_error(
             ignore_ungraphlike_errors=False, canonicalize_circuit_errors=True
         )
-        d = len(logical_error)
 
     if debug_output_dir is not None:
         circuit.to_file(debug_output_dir / "circuit_ideal.stim")
@@ -143,12 +152,16 @@ def generate_circuit_and_assert(
                 with open(svg_out_dir / f"{i}.svg", "w") as f:
                     f.write(svg_text)
 
-    if check_distance and expected_distance is not None:
-        assert d == expected_distance
+    if expected_distance is not None:
+        if search_hypergraph:
+            assert len(logical_error) >= expected_distance
+        else:
+            assert len(logical_error) == expected_distance
     if expected_num_detectors is not None:
         assert circuit.num_detectors == expected_num_detectors
     if expected_num_observables is not None:
         assert circuit.num_observables == expected_num_observables
+    return circuit
 
 
 DIAGONAL_FIXED_BULK = fixed_bulk_convention(DIAGONAL_SCHEDULE_FAMILY)
@@ -556,7 +569,7 @@ def test_compile_spatial_hadamard_vertical_correlation_surface(
             expected_distance=d,
             expected_num_observables=1,
             detector_db=detector_db,
-            check_distance=convention is not DIAGONAL_FIXED_BULK,
+            search_hypergraph=convention is DIAGONAL_FIXED_BULK,
         )
 
 
@@ -607,7 +620,7 @@ def test_compile_spatial_hadamard_horizontal_correlation_surface(
             expected_distance=d,
             expected_num_observables=1,
             detector_db=detector_db,
-            check_distance=convention is not DIAGONAL_FIXED_BULK,
+            search_hypergraph=convention is DIAGONAL_FIXED_BULK,
         )
 
 
@@ -1007,8 +1020,31 @@ def test_compile_memory_custom_temporal_height(
     )
 
 
+@pytest.fixture(scope="module")
+def spatial_arm_baselines() -> dict[str, list[list[str]]]:
+    # Captured from upstream main (6a8813375) with a fresh detector database per circuit.
+    return json.loads(Path(__file__).with_name("spatial_arm_baselines.json").read_text())
+
+
+def assert_spatial_arm_baseline(
+    g: BlockGraph,
+    k: int,
+    convention: Convention,
+    baselines: list[list[str]],
+) -> None:
+    detector_db = DetectorDatabase()
+    circuit = generate_circuit_and_assert(g, k, convention, detector_db=detector_db)
+    keys = sorted(key.reliable_hash for key in detector_db.mapping)
+    index = (k - 1) * len(CONVENTIONS) + CONVENTIONS.index(convention)
+    circuit_digest, keys_digest = baselines[index]
+    assert hashlib.sha256(str(circuit).encode()).hexdigest() == circuit_digest
+    assert hashlib.sha256(str(keys).encode()).hexdigest() == keys_digest
+
+
 @pytest.mark.parametrize(("k", "convention"), tuple(generate_inputs(CONVENTIONS)))
-def test_compile_stacked_L_spatial_junctions(convention: Convention, k: int) -> None:
+def test_compile_stacked_L_spatial_junctions(
+    convention: Convention, k: int, spatial_arm_baselines: dict[str, list[list[str]]]
+) -> None:
     # From https://github.com/tqec/tqec/issues/1062
     g = BlockGraph("Stacked L Spatial Junctions")
     for z in (0, 1):
@@ -1018,16 +1054,13 @@ def test_compile_stacked_L_spatial_junctions(convention: Convention, k: int) -> 
         g.add_pipe(n1, n2)
         g.add_pipe(n2, n3)
 
-    generate_circuit_and_assert(
-        g,
-        k,
-        convention,
-        detector_db=DetectorDatabase(),
-    )
+    assert_spatial_arm_baseline(g, k, convention, spatial_arm_baselines["stacked_L"])
 
 
 @pytest.mark.parametrize(("k", "convention"), tuple(generate_inputs(CONVENTIONS)))
-def test_compile_fixed_boundary_extended_y_arm_detectors(convention: Convention, k: int) -> None:
+def test_compile_fixed_boundary_extended_y_arm_detectors(
+    convention: Convention, k: int, spatial_arm_baselines: dict[str, list[list[str]]]
+) -> None:
     # From https://github.com/tqec/tqec/issues/1062
     g = BlockGraph("Fixed Boundary Extended Y Arm")
     for z in (-1, 0, 1, 2):
@@ -1044,7 +1077,7 @@ def test_compile_fixed_boundary_extended_y_arm_detectors(convention: Convention,
         g.add_pipe(n1, n2)
         g.add_pipe(n2, n3)
         g.add_pipe(n3, n4)
-    generate_circuit_and_assert(g, k, convention, detector_db=DetectorDatabase())
+    assert_spatial_arm_baseline(g, k, convention, spatial_arm_baselines["extended_y_arm"])
 
 
 def test_compile_block_graph_logs_steps(caplog: pytest.LogCaptureFixture) -> None:

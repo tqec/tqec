@@ -184,6 +184,9 @@ def _make_spatial_cube_arm_memory_plaquette(
     base_moments = [Moment(stim.Circuit()) for _ in range(8)]
     if not is_flipping or not reversed_phase:
         base_moments[0].append("RZ", [s2], [])
+    # Reset the corner data qubits when the neighboring cube has no bottom temporal pipe.
+    # The circuit below resets internal qubits separately. The reset argument also
+    # determines the plaquette name, while data_operations supplies the corner resets.
     data_operations.append_reset(base_moments[0], (dl, dr))
     # Add the GHZ state creation and measurement.
     if reverse_schedule == reversed_phase:
