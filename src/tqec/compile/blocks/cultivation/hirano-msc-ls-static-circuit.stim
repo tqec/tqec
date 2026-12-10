@@ -1,0 +1,388 @@
+QUBIT_COORDS(3, 3) 0
+QUBIT_COORDS(4, 1) 1
+QUBIT_COORDS(4, 2) 2
+QUBIT_COORDS(4, 3) 3
+QUBIT_COORDS(4, 4) 4
+QUBIT_COORDS(4, 5) 5
+QUBIT_COORDS(4, 6) 6
+QUBIT_COORDS(4, 7) 7
+QUBIT_COORDS(4, 8) 8
+QUBIT_COORDS(5, 1) 9
+QUBIT_COORDS(5, 2) 10
+QUBIT_COORDS(5, 3) 11
+QUBIT_COORDS(5, 4) 12
+QUBIT_COORDS(5, 5) 13
+QUBIT_COORDS(5, 6) 14
+QUBIT_COORDS(5, 7) 15
+QUBIT_COORDS(5, 8) 16
+QUBIT_COORDS(6, 1) 17
+QUBIT_COORDS(6, 2) 18
+QUBIT_COORDS(6, 3) 19
+QUBIT_COORDS(6, 4) 20
+QUBIT_COORDS(6, 5) 21
+QUBIT_COORDS(6, 6) 22
+QUBIT_COORDS(6, 7) 23
+QUBIT_COORDS(6, 8) 24
+QUBIT_COORDS(7, 4) 25
+QUBIT_COORDS(7, 5) 26
+QUBIT_COORDS(7, 6) 27
+QUBIT_COORDS(7, 7) 28
+QUBIT_COORDS(7, 8) 29
+QUBIT_COORDS(8, 4) 30
+QUBIT_COORDS(8, 5) 31
+QUBIT_COORDS(8, 6) 32
+QUBIT_COORDS(8, 7) 33
+QUBIT_COORDS(8, 8) 34
+QUBIT_COORDS(3.5, 1.5) 35
+QUBIT_COORDS(3.5, 2.5) 36
+QUBIT_COORDS(3.5, 3.5) 37
+QUBIT_COORDS(3.5, 5.5) 38
+QUBIT_COORDS(3.5, 7.5) 39
+QUBIT_COORDS(4.5, 0.5) 40
+QUBIT_COORDS(4.5, 1.5) 41
+QUBIT_COORDS(4.5, 2.5) 42
+QUBIT_COORDS(4.5, 3.5) 43
+QUBIT_COORDS(4.5, 4.5) 44
+QUBIT_COORDS(4.5, 5.5) 45
+QUBIT_COORDS(4.5, 6.5) 46
+QUBIT_COORDS(4.5, 7.5) 47
+QUBIT_COORDS(5.5, 1.5) 48
+QUBIT_COORDS(5.5, 2.5) 49
+QUBIT_COORDS(5.5, 3.5) 50
+QUBIT_COORDS(5.5, 4.5) 51
+QUBIT_COORDS(5.5, 5.5) 52
+QUBIT_COORDS(5.5, 6.5) 53
+QUBIT_COORDS(5.5, 7.5) 54
+QUBIT_COORDS(5.5, 8.5) 55
+QUBIT_COORDS(6.5, 2.5) 56
+QUBIT_COORDS(6.5, 4.5) 57
+QUBIT_COORDS(6.5, 5.5) 58
+QUBIT_COORDS(6.5, 6.5) 59
+QUBIT_COORDS(6.5, 7.5) 60
+QUBIT_COORDS(7.5, 3.5) 61
+QUBIT_COORDS(7.5, 4.5) 62
+QUBIT_COORDS(7.5, 5.5) 63
+QUBIT_COORDS(7.5, 6.5) 64
+QUBIT_COORDS(7.5, 7.5) 65
+QUBIT_COORDS(7.5, 8.5) 66
+QUBIT_COORDS(8.5, 4.5) 67
+QUBIT_COORDS(8.5, 6.5) 68
+#!pragma POLYGON(1,0,0,0.5) 11 10 48 49
+#!pragma POLYGON(0,1,0,0.5) 10 2 9 48
+#!pragma POLYGON(0,0,1,0.5) 11 42 2 10
+RX 11 10 48 2
+R 36 19 1 18 49 9 41 3 42
+TICK
+CX 11 42 10 49 48 9
+TICK
+CX 11 49 10 42 48 18 9 41
+TICK
+CX 2 42 18 49 41 9
+TICK
+CX 48 18 2 41 49 19 42 3
+TICK
+CX 10 41 19 49 3 36
+TICK
+CX 36 2 3 42
+TICK
+CX 36 3 41 2
+TICK
+S[proxy:T] 2
+CX 41 1
+TICK
+CX 41 2
+TICK
+CX 36 2 1 41
+TICK
+#!pragma POLYGON(1,0,0,0.5) 11 10 48 19
+#!pragma POLYGON(0,1,0,0.5) 10 2 1 48
+#!pragma POLYGON(0,0,1,0.5) 11 36 2 10
+RX 18 9 3
+R 49 41 42 56 40 43 0 17
+TICK
+CX 18 49 9 41 3 42
+TICK
+CX 42 11 41 10 49 19
+TICK
+CX 49 11 42 10 18 48 41 2
+TICK
+CX 3 36 49 10 9 48 41 1 42 2
+TICK
+XCZ 3 36 49 10 9 48 41 1 42 2
+TICK
+XCZ 42 11 41 10 49 19 18 48
+TICK
+CX 11 49 10 42 2 41 18 56 9 40 3 43
+TICK
+CX 36 0 48 17 18 49 9 41 3 42
+TICK
+CX 0 36 17 48 56 18 40 9 43 3
+TICK
+MX 56 40 43
+M 49 41 42
+TICK
+#!pragma POLYGON(1,0,0,0.5) 11 10 17 19
+#!pragma POLYGON(0,1,0,0.5) 10 2 1 17
+#!pragma POLYGON(0,0,1,0.5) 11 0 2 10
+S[proxy:T] 11 17 2
+S_DAG[proxy:T_DAG] 0 10 19 1
+RX 18 3 49 41 36 42 48 35 37
+R 56 43
+TICK
+CX 36 0 42 10 49 19 48 17 41 1 35 2 18 56 3 43
+TICK
+CX 11 43 49 18
+TICK
+CX 36 3 48 18
+TICK
+CX 2 36 10 48 49 11
+TICK
+CX 41 2 10 49
+TICK
+CX 41 10
+TICK
+MX 41
+TICK
+RX 41
+TICK
+CX 41 10
+TICK
+CX 41 2 10 49
+TICK
+CX 2 36 10 48 49 11
+TICK
+CX 36 3 48 18
+TICK
+CX 3 43 49 18
+TICK
+CX 36 0 42 10 49 19 48 17 41 1 35 2 37 3 11 43 18 56
+TICK
+MX 49 41 36 42 48 35 37
+M 56 43
+S_DAG[proxy:T_DAG] 11 17 2
+S[proxy:T] 0 10 19 1
+TICK
+#!pragma POLYGON(1,0,0,0.5) 11 10 17 19
+#!pragma POLYGON(0,1,0,0.5) 10 2 1 17
+#!pragma POLYGON(0,0,1,0.5) 11 0 2 10
+#!pragma POLYGON(0,0,1,0.5) 0 4
+#!pragma POLYGON(0,0,1,0.5) 11 19 20 12
+#!pragma POLYGON(0,0,1,0.5) 25 30
+#!pragma POLYGON(1,0,0,0.5) 5 13 14 6
+#!pragma POLYGON(1,0,0,0.5) 7 15 16 8
+#!pragma POLYGON(1,0,0,0.5) 12 20 21 13
+#!pragma POLYGON(1,0,0,0.5) 14 22 23 15
+#!pragma POLYGON(1,0,0,0.5) 16 24
+#!pragma POLYGON(1,0,0,0.5) 21 26 27 22
+#!pragma POLYGON(1,0,0,0.5) 23 28 29 24
+#!pragma POLYGON(1,0,0,0.5) 25 30 31 26
+#!pragma POLYGON(1,0,0,0.5) 27 32 33 28
+#!pragma POLYGON(1,0,0,0.5) 29 34
+#!pragma POLYGON(0,0,1,0.5) 5 6
+#!pragma POLYGON(0,0,1,0.5) 7 8
+#!pragma POLYGON(0,0,1,0.5) 4 12 13 5
+#!pragma POLYGON(0,0,1,0.5) 6 14 15 7
+#!pragma POLYGON(0,0,1,0.5) 13 21 22 14
+#!pragma POLYGON(0,0,1,0.5) 15 23 24 16
+#!pragma POLYGON(0,0,1,0.5) 20 25 26 21
+#!pragma POLYGON(0,0,1,0.5) 22 27 28 23
+#!pragma POLYGON(0,0,1,0.5) 26 31 32 27
+#!pragma POLYGON(0,0,1,0.5) 28 33 34 29
+#!pragma POLYGON(0,0,1,0.5) 30 31
+#!pragma POLYGON(0,0,1,0.5) 32 33
+RX 18 9 3
+R 49 41 56 40 42 36 48 37 50 61
+RX 45 47 51 53 55 58 60 62 64 66
+R 38 39 44 46 52 54 57 59 63 65 67 68
+RX 4 5 6 7 8 12 13 14 15 16 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34
+TICK
+CX 17 48 18 49 9 41 3 42 0 37 11 50 45 5 47 7 51 12 53 14 55 16 58 21 60 23 62 25 64 27 66 29 4 44 6 46 13 52 15 54 20 57 22 59 26 63 28 65 30 67 32 68
+TICK
+CX 0 36 49 10 41 1 48 17 4 37 12 50 25 61 45 13 47 15 51 20 53 22 55 24 58 26 60 28 62 30 64 32 66 34 5 44 7 46 14 52 16 54 21 57 23 59 27 63 29 65 31 67 33 68
+TICK
+CX 49 11 9 48 41 2 19 50 45 6 47 8 51 13 53 15 58 22 60 24 62 26 64 28 5 38 7 39 12 44 14 46 21 52 23 54 25 57 27 59 31 63 33 65
+TICK
+CX 41 10 49 19 18 48 20 50 30 61 45 14 47 16 51 21 53 23 58 27 60 29 62 31 64 33 6 38 8 39 13 44 15 46 22 52 24 54 26 57 28 59 32 63 34 65
+TICK
+XCZ 42 11 3 36 41 10 49 19 18 48
+TICK
+XCZ 49 10 9 48 41 1 42 2 36 0
+TICK
+CX 11 49 10 42 2 41 18 56 9 40 3 36
+TICK
+CX 48 17 18 49 9 41 3 42
+TICK
+CX 17 48 56 18 40 9 36 3
+TICK
+MX 56 40 36
+M 49 41 42 37 50 61
+MX 45 47 51 53 55 58 60 62 64 66
+M 38 39 44 46 52 54 57 59 63 65 67 68
+TICK
+RX 18 9 3
+R 49 41 42 56 40 36 48 37 50 61
+RX 45 47 51 53 55 58 60 62 64 66
+R 38 39 44 46 52 54 57 59 63 65 67 68
+TICK
+CX 17 48 18 49 9 41 3 42 0 37 11 50 45 5 47 7 51 12 53 14 55 16 58 21 60 23 62 25 64 27 66 29 4 44 6 46 13 52 15 54 20 57 22 59 26 63 28 65 30 67 32 68
+TICK
+CX 0 36 48 17 4 37 12 50 25 61 45 13 47 15 51 20 53 22 55 24 58 26 60 28 62 30 64 32 66 34 5 44 7 46 14 52 16 54 21 57 23 59 27 63 29 65 31 67 33 68
+TICK
+XCZ 42 11 3 36 41 1 49 10 18 48
+CX 19 50 45 6 47 8 51 13 53 15 58 22 60 24 62 26 64 28 5 38 7 39 12 44 14 46 21 52 23 54 25 57 27 59 31 63 33 65
+TICK
+XCZ 49 19 9 48 41 10 42 2 36 0
+CX 20 50 30 61 45 14 47 16 51 21 53 23 58 27 60 29 62 31 64 33 6 38 8 39 13 44 15 46 22 52 24 54 26 57 28 59 32 63 34 65
+TICK
+CX 11 49 10 42 2 41 3 36 18 56 9 40
+TICK
+CX 48 17 18 49 9 41 3 42
+TICK
+CX 36 3 17 48 56 18 40 9
+TICK
+MX 56 40 36
+M 49 41 42 37 50 61
+MX 45 47 51 53 55 58 60 62 64 66
+M 38 39 44 46 52 54 57 59 63 65 67 68
+TICK
+#!pragma POLYGON(1,0,0,0.5) 11 10 17 19
+#!pragma POLYGON(0,1,0,0.5) 10 2 1 17
+#!pragma POLYGON(0,0,1,0.5) 11 0 2 10
+#!pragma POLYGON(0,0,1,0.5) 0 4
+#!pragma POLYGON(0,0,1,0.5) 11 19 20 12
+#!pragma POLYGON(0,0,1,0.5) 25 30
+#!pragma POLYGON(1,0,0,0.5) 4 12
+#!pragma POLYGON(1,0,0,0.5) 5 13 14 6
+#!pragma POLYGON(1,0,0,0.5) 7 15 16 8
+#!pragma POLYGON(1,0,0,0.5) 12 20 21 13
+#!pragma POLYGON(1,0,0,0.5) 14 22 23 15
+#!pragma POLYGON(1,0,0,0.5) 16 24
+#!pragma POLYGON(1,0,0,0.5) 21 26 27 22
+#!pragma POLYGON(1,0,0,0.5) 23 28 29 24
+#!pragma POLYGON(1,0,0,0.5) 25 30 31 26
+#!pragma POLYGON(1,0,0,0.5) 27 32 33 28
+#!pragma POLYGON(1,0,0,0.5) 29 34
+#!pragma POLYGON(0,0,1,0.5) 5 6
+#!pragma POLYGON(0,0,1,0.5) 7 8
+#!pragma POLYGON(0,0,1,0.5) 4 12 13 5
+#!pragma POLYGON(0,0,1,0.5) 6 14 15 7
+#!pragma POLYGON(0,0,1,0.5) 13 21 22 14
+#!pragma POLYGON(0,0,1,0.5) 15 23 24 16
+#!pragma POLYGON(0,0,1,0.5) 20 25 26 21
+#!pragma POLYGON(0,0,1,0.5) 22 27 28 23
+#!pragma POLYGON(0,0,1,0.5) 26 31 32 27
+#!pragma POLYGON(0,0,1,0.5) 28 33 34 29
+#!pragma POLYGON(0,0,1,0.5) 30 31
+#!pragma POLYGON(0,0,1,0.5) 32 33
+R 42 36 41 49 48 40 35 37 50 61
+RX 43 45 47 51 53 55 58 60 62 64 66
+R 38 39 44 46 52 54 57 59 63 65 67 68
+TICK
+CX 0 37 11 50 45 5 47 7 51 12 53 14 55 16 58 21 60 23 62 25 64 27 66 29 4 44 6 46 13 52 15 54 20 57 22 59 26 63 28 65 30 67 32 68
+TICK
+CX 11 42 0 36 10 41 19 49 17 48 1 40 2 35 4 37 12 50 25 61 45 13 47 15 51 20 53 22 55 24 58 26 60 28 62 30 64 32 66 34 5 44 7 46 14 52 16 54 21 57 23 59 27 63 29 65 31 67 33 68
+TICK
+CX 19 50 43 4 45 6 47 8 51 13 53 15 58 22 60 24 62 26 64 28 5 38 7 39 12 44 14 46 21 52 23 54 25 57 27 59 31 63 33 65
+TICK
+XCZ 11 42 0 36 10 41 19 49 17 48 1 40 2 35
+CX 20 50 30 61 43 12 45 14 47 16 51 21 53 23 58 27 60 29 62 31 64 33 6 38 8 39 13 44 15 46 22 52 24 54 26 57 28 59 32 63 34 65
+TICK
+MX 42 36 41 49 48 40 35
+M 37 50 61
+MX 43 45 47 51 53 55 58 60 62 64 66
+M 38 39 44 46 52 54 57 59 63 65 67 68
+TICK
+DETECTOR[postselected,basis:X](6.5, 2.5, 64) rec[-111]
+DETECTOR[postselected,basis:Z](5.5, 2.5, 64) rec[-108]
+DETECTOR[postselected,basis:X](4.5, 0.5, 64) rec[-110]
+DETECTOR[postselected,basis:Z](4.5, 1.5, 64) rec[-107]
+DETECTOR[postselected,basis:X](4.5, 3.5, 64) rec[-109]
+DETECTOR[postselected,basis:Z](4.5, 2.5, 64) rec[-106]
+DETECTOR[postselected](4.5, 1.5, 64) rec[-105]
+DETECTOR[postselected](5.5, 2.5, 64) rec[-104]
+DETECTOR[postselected](4.5, 1.5, 64) rec[-103]
+DETECTOR[postselected](3.5, 2.5, 64) rec[-102]
+DETECTOR[postselected](4.5, 2.5, 64) rec[-101]
+DETECTOR[postselected](3.5, 1.5, 64) rec[-99]
+DETECTOR[postselected](3.5, 3.5, 64) rec[-98]
+DETECTOR[postselected](5.5, 1.5, 64) rec[-100]
+DETECTOR[postselected,basis:Z](6.5, 2.5, 64) rec[-97]
+DETECTOR[postselected,basis:Z](4.5, 3.5, 64) rec[-96]
+DETECTOR[postselected,basis:Z](5.5, 2.5, 64) rec[-92] rec[-108]
+DETECTOR[postselected,basis:Z](5.5, 2.5, 64) rec[-61] rec[-92]
+DETECTOR[postselected,basis:Z](4.5, 1.5, 64) rec[-91] rec[-107]
+DETECTOR[postselected,basis:Z](4.5, 1.5, 64) rec[-60] rec[-91]
+DETECTOR[postselected,basis:Z](4.5, 2.5, 64) rec[-90] rec[-106]
+DETECTOR[postselected,basis:Z](4.5, 2.5, 64) rec[-59] rec[-90]
+DETECTOR[postselected,basis:X](6.5, 2.5, 64) rec[-95] rec[-110]
+DETECTOR[postselected,basis:X](4.5, 0.5, 64) rec[-94] rec[-111]
+DETECTOR[postselected,basis:X](3.5, 2.5, 64) rec[-93]
+DETECTOR[postselected,basis:X](6.5, 2.5, 64) rec[-64]
+DETECTOR[postselected,basis:X](4.5, 0.5, 64) rec[-63]
+DETECTOR[postselected,basis:X](3.5, 2.5, 64) rec[-62]
+DETECTOR[postselected,basis:X](4.5, 3.5, 64) rec[-33] rec[-32] rec[-31] rec[-27] rec[-23]
+DETECTOR[postselected,basis:X](3.5, 1.5, 64) rec[-31] rec[-29] rec[-28] rec[-27]
+DETECTOR[postselected,basis:X](5.5, 1.5, 64) rec[-33] rec[-31] rec[-30] rec[-29]
+DETECTOR[postselected,complementary-gap,basis:Z](3.5, 3.5, 64) rec[-58] rec[-89]
+DETECTOR[postselected,complementary-gap,basis:Z](3.5, 3.5, 64) rec[-26] rec[-58]
+DETECTOR[postselected,complementary-gap,basis:Z](5.5, 3.5, 64) rec[-57] rec[-88]
+DETECTOR[postselected,complementary-gap,basis:Z](5.5, 3.5, 64) rec[-25] rec[-57]
+DETECTOR[postselected,complementary-gap,basis:Z](7.5, 3.5, 64) rec[-56] rec[-87]
+DETECTOR[postselected,complementary-gap,basis:Z](7.5, 3.5, 64) rec[-24] rec[-56]
+DETECTOR[postselected,complementary-gap,basis:X](4.5, 5.5, 64) rec[-86]
+DETECTOR[postselected,complementary-gap,basis:X](4.5, 5.5, 64) rec[-55] rec[-86]
+DETECTOR[postselected,complementary-gap,basis:X](4.5, 5.5, 64) rec[-22] rec[-55]
+DETECTOR[complementary-gap,basis:X](4.5, 7.5, 64) rec[-85]
+DETECTOR[complementary-gap,basis:X](4.5, 7.5, 64) rec[-54] rec[-85]
+DETECTOR[complementary-gap,basis:X](4.5, 7.5, 64) rec[-21] rec[-54]
+DETECTOR[postselected,complementary-gap,basis:X](5.5, 4.5, 64) rec[-84]
+DETECTOR[postselected,complementary-gap,basis:X](5.5, 4.5, 64) rec[-53] rec[-84]
+DETECTOR[postselected,complementary-gap,basis:X](5.5, 4.5, 64) rec[-20] rec[-53]
+DETECTOR[complementary-gap,basis:X](5.5, 6.5, 64) rec[-83]
+DETECTOR[complementary-gap,basis:X](5.5, 6.5, 64) rec[-52] rec[-83]
+DETECTOR[complementary-gap,basis:X](5.5, 6.5, 64) rec[-19] rec[-52]
+DETECTOR[complementary-gap,basis:X](5.5, 8.5, 64) rec[-82]
+DETECTOR[complementary-gap,basis:X](5.5, 8.5, 64) rec[-51] rec[-82]
+DETECTOR[complementary-gap,basis:X](5.5, 8.5, 64) rec[-18] rec[-51]
+DETECTOR[complementary-gap,basis:X](6.5, 5.5, 64) rec[-81]
+DETECTOR[complementary-gap,basis:X](6.5, 5.5, 64) rec[-50] rec[-81]
+DETECTOR[complementary-gap,basis:X](6.5, 5.5, 64) rec[-17] rec[-50]
+DETECTOR[complementary-gap,basis:X](6.5, 7.5, 64) rec[-80]
+DETECTOR[complementary-gap,basis:X](6.5, 7.5, 64) rec[-49] rec[-80]
+DETECTOR[complementary-gap,basis:X](6.5, 7.5, 64) rec[-16] rec[-49]
+DETECTOR[complementary-gap,basis:X](7.5, 4.5, 64) rec[-79]
+DETECTOR[complementary-gap,basis:X](7.5, 4.5, 64) rec[-48] rec[-79]
+DETECTOR[complementary-gap,basis:X](7.5, 4.5, 64) rec[-15] rec[-48]
+DETECTOR[complementary-gap,basis:X](7.5, 6.5, 64) rec[-78]
+DETECTOR[complementary-gap,basis:X](7.5, 6.5, 64) rec[-47] rec[-78]
+DETECTOR[complementary-gap,basis:X](7.5, 6.5, 64) rec[-14] rec[-47]
+DETECTOR[complementary-gap,basis:X](7.5, 8.5, 64) rec[-77]
+DETECTOR[complementary-gap,basis:X](7.5, 8.5, 64) rec[-46] rec[-77]
+DETECTOR[complementary-gap,basis:X](7.5, 8.5, 64) rec[-13] rec[-46]
+DETECTOR[complementary-gap,basis:Z](3.5, 5.5, 64) rec[-45] rec[-76]
+DETECTOR[complementary-gap,basis:Z](3.5, 5.5, 64) rec[-12] rec[-45]
+DETECTOR[complementary-gap,basis:Z](3.5, 7.5, 64) rec[-44] rec[-75]
+DETECTOR[complementary-gap,basis:Z](3.5, 7.5, 64) rec[-11] rec[-44]
+DETECTOR[complementary-gap,basis:Z](4.5, 4.5, 64) rec[-43] rec[-74]
+DETECTOR[complementary-gap,basis:Z](4.5, 4.5, 64) rec[-10] rec[-43]
+DETECTOR[complementary-gap,basis:Z](4.5, 6.5, 64) rec[-42] rec[-73]
+DETECTOR[complementary-gap,basis:Z](4.5, 6.5, 64) rec[-9] rec[-42]
+DETECTOR[complementary-gap,basis:Z](5.5, 5.5, 64) rec[-41] rec[-72]
+DETECTOR[complementary-gap,basis:Z](5.5, 5.5, 64) rec[-8] rec[-41]
+DETECTOR[complementary-gap,basis:Z](5.5, 7.5, 64) rec[-40] rec[-71]
+DETECTOR[complementary-gap,basis:Z](5.5, 7.5, 64) rec[-7] rec[-40]
+DETECTOR[complementary-gap,basis:Z](6.5, 4.5, 64) rec[-39] rec[-70]
+DETECTOR[complementary-gap,basis:Z](6.5, 4.5, 64) rec[-6] rec[-39]
+DETECTOR[complementary-gap,basis:Z](6.5, 6.5, 64) rec[-38] rec[-69]
+DETECTOR[complementary-gap,basis:Z](6.5, 6.5, 64) rec[-5] rec[-38]
+DETECTOR[complementary-gap,basis:Z](7.5, 5.5, 64) rec[-37] rec[-68]
+DETECTOR[complementary-gap,basis:Z](7.5, 5.5, 64) rec[-4] rec[-37]
+DETECTOR[complementary-gap,basis:Z](7.5, 7.5, 64) rec[-36] rec[-67]
+DETECTOR[complementary-gap,basis:Z](7.5, 7.5, 64) rec[-3] rec[-36]
+DETECTOR[complementary-gap,basis:Z](8.5, 4.5, 64) rec[-35] rec[-66]
+DETECTOR[complementary-gap,basis:Z](8.5, 4.5, 64) rec[-2] rec[-35]
+DETECTOR[complementary-gap,basis:Z](8.5, 6.5, 64) rec[-34] rec[-65]
+DETECTOR[complementary-gap,basis:Z](8.5, 6.5, 64) rec[-1] rec[-34]
+OBSERVABLE_INCLUDE[x-corrections](0) rec[-26] rec[-25] rec[-24]
+OBSERVABLE_INCLUDE[z-corrections](0) rec[-32] rec[-28] rec[-27]
+OBSERVABLE_INCLUDE[observable](0) Y4 X5 Z12 X6 Z20 X7 Z25 X8 Z30

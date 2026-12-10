@@ -3,6 +3,7 @@
 import logging
 from typing import Final, Literal
 
+from tqec.compile.blocks.enums import TemporalBlockBorder
 from tqec.compile.blocks.layers.atomic.base import BaseLayer
 from tqec.compile.blocks.layers.atomic.plaquettes import PlaquetteLayer
 from tqec.compile.blocks.layers.composed.base import BaseComposedLayer
@@ -17,7 +18,7 @@ from tqec.compile.observables.abstract_observable import (
 from tqec.compile.specs.base import CubeSpec, PipeSpec
 from tqec.computation.block_graph import BlockGraph
 from tqec.computation.correlation import CorrelationSurface
-from tqec.computation.cube import Cube
+from tqec.computation.cube import Cube, CultivationTower
 from tqec.templates.base import RectangularTemplate
 from tqec.utils.exceptions import TQECError
 from tqec.utils.position import BlockPosition3D, Direction3D
@@ -129,7 +130,13 @@ def compile_block_graph(
     block_graph = block_graph.fix_shadowed_faces()
 
     # Set the minimum z of block graph to 0.(time starts from zero)
-    minz = min(cube.position.z for cube in block_graph.cubes)
+    # A cultivation tower occupies two cubes below its own position as well.
+    minz = min(
+        cube.position.z - (cube.kind.height - 1)
+        if isinstance(cube.kind, CultivationTower)
+        else cube.position.z
+        for cube in block_graph.cubes
+    )
     if minz != 0:
         logger.debug("Shifting the block graph by dz=%d so that time starts at 0.", -minz)
         block_graph = block_graph.shift_by(dz=-minz)
@@ -177,14 +184,27 @@ def compile_block_graph(
     graph = TopologicalComputationGraph(
         _DEFAULT_SCALABLE_QUBIT_SHAPE,
         observables=obs_included,
-        observable_builder=convention.triplet.observable_builder,
+        observable_builder=convention.builders.observable_builder,
     )
 
     # 2. Add cubes to the graph
     for cube in block_graph.cubes:
         spec = cube_specs[cube]
         position = BlockPosition3D(cube.position.x, cube.position.y, cube.position.z)
-        graph.add_cube(position, convention.triplet.cube_builder(spec, block_temporal_height))
+        if isinstance(spec.kind, CultivationTower):
+            cultivation_blocks = convention.builders.cultivation_builder(
+                spec, block_temporal_height
+            )
+            if len(cultivation_blocks) != spec.kind.height:
+                raise TQECError(
+                    f"Cultivation builder produced {len(cultivation_blocks)} blocks, "
+                    f"expected {spec.kind.height}."
+                )
+            for index, block in enumerate(cultivation_blocks):
+                offset = -(spec.kind.height - index - 1)
+                graph.add_cube(position.shift_in_direction(Direction3D.Z, offset), block)
+        else:
+            graph.add_cube(position, convention.builders.cube_builder(spec, block_temporal_height))
 
     # 3. Add pipes to the graph
     # Note that the order of the pipes to add is important.
@@ -200,8 +220,16 @@ def compile_block_graph(
         pos1, pos2 = pipe.u.position, pipe.v.position
         pos1 = BlockPosition3D(pos1.x, pos1.y, pos1.z)
         pos2 = BlockPosition3D(pos2.x, pos2.y, pos2.z)
-        template1 = _get_template_from_layer(graph.get_cube(pos1))
-        template2 = _get_template_from_layer(graph.get_cube(pos2))
+        if pipe.direction == Direction3D.Z:
+            template1 = _get_template_from_layer(
+                graph.get_cube(pos1).get_temporal_layer_on_border(TemporalBlockBorder.Z_POSITIVE)
+            )
+            template2 = _get_template_from_layer(
+                graph.get_cube(pos2).get_temporal_layer_on_border(TemporalBlockBorder.Z_NEGATIVE)
+            )
+        else:
+            template1 = _get_template_from_layer(graph.get_cube(pos1))
+            template2 = _get_template_from_layer(graph.get_cube(pos2))
         key = PipeSpec(
             (cube_specs[pipe.u], cube_specs[pipe.v]),
             (template1, template2),
@@ -213,7 +241,7 @@ def compile_block_graph(
                 pipe.kind.is_temporal and pos1.z in temporal_hadamard_z_positions
             ),
         )
-        graph.add_pipe(pos1, pos2, convention.triplet.pipe_builder(key, block_temporal_height))
+        graph.add_pipe(pos1, pos2, convention.builders.pipe_builder(key, block_temporal_height))
 
     logger.debug(
         "Added %d time pipe(s) and %d space pipe(s) to the topological computation graph.",

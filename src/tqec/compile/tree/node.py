@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 import stim
 
+from tqec.utils.position import BlockPosition2D
+
 if TYPE_CHECKING:
+    from tqec.compile.blocks.cultivation.cultivation_block import CultivationBlock
     from tqec.compile.tree.annotators.detectors import AnnotateDetectorsOnLayerNode
 
 from tqec.circuit.qubit_map import QubitMap
@@ -20,6 +23,7 @@ from tqec.compile.blocks.layers.atomic.raw import RawCircuitLayer
 from tqec.compile.blocks.layers.composed.base import BaseComposedLayer
 from tqec.compile.blocks.layers.composed.repeated import RepeatedLayer
 from tqec.compile.blocks.layers.composed.sequenced import SequencedLayers
+from tqec.compile.blocks.positioning import LayoutPosition2D
 from tqec.compile.observables.abstract_observable import AbstractObservable
 from tqec.compile.observables.builder import (
     ObservableBuilder,
@@ -27,6 +31,8 @@ from tqec.compile.observables.builder import (
 )
 from tqec.compile.tree.annotations import LayerNodeAnnotations, Polygon
 from tqec.compile.tree.annotators.observables import (
+    _annotate_cultivation_frame_at_node,
+    _annotate_expansion_at_node,
     _annotate_observable_at_node,
     get_ordered_leaves,
 )
@@ -63,6 +69,9 @@ class AnnotationContext:
     abstract_observables: list[AbstractObservable]
     observable_builder: ObservableBuilder
     slices_with_temporal_hadamard_layer: set[int]
+    cultivation_blocks: Mapping[int, Mapping[LayoutPosition2D, CultivationBlock]] = field(
+        default_factory=dict
+    )
 
 
 class LayerNode:
@@ -280,7 +289,9 @@ class LayerNode:
                 yield mapped_circuit.get_circuit(include_qubit_coords=False)
 
             elif isinstance(self._layer, SequencedLayers):
-                leaf_dict: dict[LayerNode, list[tuple[Callable, ObservableComponent]]] = {}
+                # Nested sequences share the callbacks of their slice.
+                if leaf_dict is None:
+                    leaf_dict = {}
 
                 if should_annotate:
                     if self in ctx.subtree_to_z:
@@ -320,6 +331,42 @@ class LayerNode:
                             leaf_dict[readout_layer].append(
                                 (ao_partial, ObservableComponent.TOP_READOUTS)
                             )
+
+                            # Measurements of the cultivation towers
+                            sorted_towers = sorted(
+                                obs_slice.cultivation_towers, key=lambda t: t.position.as_tuple()
+                            )
+                            for tower in sorted_towers:
+                                block_position = BlockPosition2D(tower.position.x, tower.position.y)
+                                position = LayoutPosition2D.from_block_position(block_position)
+                                block = ctx.cultivation_blocks.get(z, {}).get(position)
+                                if block is not None:
+                                    frame_partial = partial(
+                                        _annotate_cultivation_frame_at_node,
+                                        position=position,
+                                        block=block,
+                                        block_position=block_position,
+                                        k=k,
+                                        observable_index=obs_idx,
+                                    )
+                                    for leaf in leaves:
+                                        leaf_dict.setdefault(leaf, []).append(
+                                            (frame_partial, ObservableComponent.CULTIVATION)
+                                        )
+                                else:
+                                    below = ctx.cultivation_blocks.get(z - 1, {}).get(position)
+                                    if below is not None:
+                                        expansion_partial = partial(
+                                            _annotate_expansion_at_node,
+                                            position=position,
+                                            block=below,
+                                            block_position=block_position,
+                                            k=k,
+                                            observable_index=obs_idx,
+                                        )
+                                        leaf_dict.setdefault(leaves[0], []).append(
+                                            (expansion_partial, ObservableComponent.EXPANSION)
+                                        )
 
                 for child, next_child in itertools.pairwise(self._children):
                     circ = child._generate_circuits_with_potential_polygons_stream(
