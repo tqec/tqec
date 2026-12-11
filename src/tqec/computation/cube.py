@@ -8,7 +8,7 @@ from functools import cached_property
 from typing import Any
 
 from tqec.computation.correlation import CorrelationSurface
-from tqec.utils.enums import Basis
+from tqec.utils.enums import Basis, Orientation
 from tqec.utils.exceptions import TQECError
 from tqec.utils.position import Direction3D, Position3D
 
@@ -172,7 +172,6 @@ class LeafCubeKind(Enum):
 
     PORT = "PORT"
     Y_HALF_CUBE = "Y"
-    # CULTIVATION = "T"
 
     def __str__(self) -> str:
         return self.value
@@ -194,10 +193,69 @@ class LeafCubeKind(Enum):
                 return LeafCubeKind.PORT
             case "Y" | "Y_HALF_CUBE":
                 return LeafCubeKind.Y_HALF_CUBE
-            # case "T":
-            #     return LeafCubeKind.CULTIVATION
             case _:
                 raise TQECError(f"Unknown leaf cube kind string representation: {string!r}.")
+
+
+class CultivationTower(Enum):
+    """Kinds that represent Magic State Cultivation in the block graph.
+
+    Attributes:
+        XZC: Cultivation where the X-boundary of type Pauli-X and Y-boundary of type Pauli.Z.
+        ZXC: Cultivation where the X-boundary of type Pauli-Z and Y-boundary of type Pauli.X.
+
+    """
+
+    XZC = "XZT"
+    ZXC = "ZXT"
+
+    def __str__(self) -> str:
+        return self.value
+
+    @property
+    def height(self) -> int:
+        """Number of consecutive cubes in time this tower occupies, ending at its own position."""
+        return 3
+
+    @staticmethod
+    def from_str(string: str) -> CultivationTower:
+        """Create a cultivation block kind from the string representation.
+
+        Args:
+            string: The string representation of the cultivation cube kind.
+
+        Returns:
+            The :py:class:`~tqec.computation.cube.CultivationTower` instance constructed
+            from the string representation.
+
+        """
+        return CultivationTower(value=string.upper())
+
+    def get_basis_along(self, direction: Direction3D) -> Basis:
+        """Get the basis of the walls along the given direction axis, excluding the Z-direction.
+
+        Args:
+            direction: The direction of the axis along which the basis is queried.
+
+        Returns:
+            The basis of the walls along the given direction axis.
+
+        """
+        assert direction != Direction3D.Z
+        return Basis[self.value[direction.value]]
+
+    def get_orientation(self) -> Orientation:
+        """Get the orientation of the cultivation block.
+
+        Returns:
+            The orientation of the cultivation block w.r.t. the basis of the walls.
+
+        """
+        match self:
+            case CultivationTower.ZXC:
+                return Orientation.HORIZONTAL
+            case CultivationTower.XZC:
+                return Orientation.VERTICAL
 
 
 StaticCubeKind = ZXCube | LeafCubeKind
@@ -309,7 +367,7 @@ class ConditionalCubeKind:
         return ConditionalCubeKind((branches[0], branches[1]))
 
 
-CubeKind = ZXCube | LeafCubeKind | ConditionalCubeKind
+CubeKind = ZXCube | LeafCubeKind | CultivationTower | ConditionalCubeKind
 """All the possible kinds of cubes."""
 
 
@@ -320,6 +378,8 @@ def cube_kind_from_string(s: str) -> CubeKind:
         return ZXCube.from_str(s)
     if s in LeafCubeKind.__members__ or s in ["PORT", "P", "Y"]:
         return LeafCubeKind.from_str(s)
+    if s in {cb.value for cb in CultivationTower}:
+        return CultivationTower.from_str(s)
     if "_" in s:
         return ConditionalCubeKind.from_str(s)
     raise TQECError(f"Unknown cube kind string representation: {s!r}.")
@@ -407,6 +467,11 @@ class Cube:
     def is_y_cube(self) -> bool:
         """Verify whether the cube is of kind ``Y_HALF_CUBE``."""
         return self.kind is LeafCubeKind.Y_HALF_CUBE
+
+    @property
+    def is_cultivation_tower(self) -> bool:
+        """Verify whether the cube is of a cultivation kind."""
+        return isinstance(self.kind, CultivationTower)
 
     @property
     def is_spatial(self) -> bool:

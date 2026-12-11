@@ -4,9 +4,10 @@ import re
 from pathlib import Path
 
 from tqec.computation.block_graph import BlockGraph
+from tqec.computation.cube import CultivationTower, cube_kind_from_string
 from tqec.interop.shared import int_position_before_scale, scale_position
 from tqec.utils.exceptions import TQECError
-from tqec.utils.position import FloatPosition3D, Position3D
+from tqec.utils.position import Direction3D, FloatPosition3D, Position3D
 
 
 ######################
@@ -55,6 +56,9 @@ def read_bgraph(bgraph_str_or_path: str | Path, graph_name: str = "") -> BlockGr
             position = int_position_before_scale(
                 FloatPosition3D(int(x), int(y), int(z)), pipe_length
             )
+            cube_kind = cube_kind_from_string(kind)
+            if isinstance(cube_kind, CultivationTower):
+                position = position.shift_in_direction(Direction3D.Z, cube_kind.height - 1)
 
             # Store repositioned cube to facilitate pipe management later on
             parsed_cubes[cube_id] = {"position": position}
@@ -118,7 +122,14 @@ def write_bgraph(
             raise NotImplementedError(
                 "Exporting conditional cubes to BGRAPH file is not yet supported."
             )
-        scaled_position = scale_position(cube.position)
+
+        position = cube.position
+        if isinstance(cube.kind, CultivationTower):
+            # The position of a cultivation tower in a BGRAPH file points to its bottom.
+            # In TQEC, the position points to its top.
+            position = position.shift_in_direction(Direction3D.Z, 1 - cube.kind.height)
+        scaled_position = scale_position(position)
+
         cube_id = (*(int(i) for i in scaled_position.as_array()),)
         write_ids[cube] = cube_id
         x, y, z = cube_id
