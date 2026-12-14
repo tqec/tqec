@@ -50,3 +50,69 @@ TICK
 H 1
 """
     )
+
+
+def test_merge_adjacent_moments_preserves_measurement_record_order() -> None:
+    c = stim.Circuit(
+        "R 0 2\nTICK\nX_ERROR(0.01) 2\nM 2\nTICK\nX_ERROR(0.02) 0\nM 0\n"
+        "DETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
+    )
+    out = merge_adjacent_moments(c)
+    assert out.detector_error_model() == c.detector_error_model()
+    assert out.num_ticks < c.num_ticks
+
+    interleaved = stim.Circuit(
+        "R 0 2\nTICK\nX_ERROR(0.01) 2\nM 2\nDETECTOR rec[-1]\nTICK\n"
+        "X_ERROR(0.02) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    )
+    out_interleaved = merge_adjacent_moments(interleaved)
+    assert out_interleaved.detector_error_model() == interleaved.detector_error_model()
+    assert out_interleaved.num_ticks < interleaved.num_ticks
+
+
+def test_merge_adjacent_moments_preserves_noise_order() -> None:
+    c = stim.Circuit(
+        "RX 0 1\nTICK\nH 0\nX_ERROR(0.01) 0\nTICK\nZ_ERROR(0.02) 1\nH 1\n"
+        "TICK\nM 0 1\nDETECTOR rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    )
+    out = merge_adjacent_moments(c)
+    assert out.detector_error_model() == c.detector_error_model()
+
+
+def test_merge_adjacent_moments_keeps_classical_feedback_after_measurement() -> None:
+    c = stim.Circuit("R 0 1\nTICK\nM 0\nTICK\nCX rec[-1] 1")
+    assert merge_adjacent_moments(c) == c
+
+
+def test_merge_adjacent_moments_repeat_edge_cases() -> None:
+    rep = stim.Circuit("REPEAT 2 {\nH 0\nTICK\nX 0\n}\nTICK\nH 1")
+    out_rep = merge_adjacent_moments(rep)
+    assert [i for i in out_rep.flattened() if i.name != "TICK"] == [
+        i for i in rep.flattened() if i.name != "TICK"
+    ]
+
+    adjacent_reps = stim.Circuit(
+        "REPEAT 2 {\nH 0\nTICK\nX 0\n}\nTICK\nREPEAT 2 {\nH 1\nTICK\nX 1\n}"
+    )
+    out_adj = merge_adjacent_moments(adjacent_reps)
+    assert [i for i in out_adj.flattened() if i.name != "TICK"] == [
+        i for i in adjacent_reps.flattened() if i.name != "TICK"
+    ]
+
+    single_m = stim.Circuit("H 1\nTICK\nREPEAT 2 {\nH 0\n}")
+    assert merge_adjacent_moments(single_m) == stim.Circuit("H 1\nREPEAT 2 {\n    TICK\n    H 0\n}")
+
+
+def test_merge_adjacent_moments_repeat_boundary_classical_feedback() -> None:
+    c = stim.Circuit(
+        "R 0 1\nTICK\nM 0\n"
+        "REPEAT 2 {\n"
+        "    TICK\n"
+        "    CX rec[-1] 1\n"
+        "    TICK\n"
+        "    H 0 1\n"
+        "    TICK\n"
+        "    M 0\n"
+        "}"
+    )
+    assert merge_adjacent_moments(c) == c
