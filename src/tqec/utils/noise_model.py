@@ -425,8 +425,11 @@ class NoiseModel:
         for moment_split_ops in _iter_split_op_moments(circuit, immune_qubits=immune_qubits):
             if isinstance(moment_split_ops, stim.CircuitRepeatBlock):
                 body = moment_split_ops.body_copy()
-                # The start of the body follows the end of the previous repetition, and the
-                # operations after the block follow the end of the last one.
+                repeat_count = moment_split_ops.repeat_count
+                # The first repetition follows what came before the block. Each later
+                # repetition follows the end of the previous one, and the operations after
+                # the block follow the end of the last one.
+                first_continues = needs_tick or continues_moment
                 continues_moment = not _ends_with_tick(body)
                 noisy_body = self._noisy_circuit(
                     body,
@@ -434,11 +437,21 @@ class NoiseModel:
                     immune_qubits=immune_qubits,
                     continues_moment=continues_moment,
                 )
-                result.append(
-                    stim.CircuitRepeatBlock(
-                        repeat_count=moment_split_ops.repeat_count, body=noisy_body
+                if first_continues != continues_moment:
+                    noisy_first = self._noisy_circuit(
+                        body,
+                        system_qubits=system_qubits,
+                        immune_qubits=immune_qubits,
+                        continues_moment=first_continues,
                     )
-                )
+                    if noisy_first != noisy_body:
+                        # The first repetition needs different noise: write it out once.
+                        result += noisy_first
+                        repeat_count -= 1
+                if repeat_count > 0:
+                    result.append(
+                        stim.CircuitRepeatBlock(repeat_count=repeat_count, body=noisy_body)
+                    )
                 needs_tick = False
                 continue
 

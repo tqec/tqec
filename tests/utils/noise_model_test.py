@@ -320,3 +320,24 @@ def test_noise_of_compiled_memory_does_not_depend_on_repeat_block(basis: Basis) 
     model = NoiseModel.uniform_depolarizing(1e-3)
     looped, unrolled = model.noisy_circuit(circuit), model.noisy_circuit(circuit.flattened())
     assert _unrolled_operations(looped) == _unrolled_operations(unrolled)
+
+
+def test_repeat_block_at_circuit_start_keeps_first_idle_noise() -> None:
+    model = NoiseModel.uniform_depolarizing(1e-3)
+    # Nothing runs before the first repetition, so its first moment is idle and gets
+    # noise, like in the unrolled circuit. The later repetitions follow ``H 0``.
+    circuit = stim.Circuit("REPEAT 3 {\n TICK\n H 0\n}")
+    noisy = model.noisy_circuit(circuit)
+    assert noisy == stim.Circuit("""
+        DEPOLARIZE1(0.001) 0
+        TICK
+        H 0
+        DEPOLARIZE1(0.001) 0
+        REPEAT 2 {
+            TICK
+            H 0
+            DEPOLARIZE1(0.001) 0
+        }
+    """)
+    unrolled = model.noisy_circuit(circuit.flattened())
+    assert _unrolled_operations(noisy) == _unrolled_operations(unrolled)
