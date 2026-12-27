@@ -309,6 +309,7 @@ def test_repeat_block_keeps_idle_noise_of_empty_moments() -> None:
             TICK
             H 0
             DEPOLARIZE1(0.001) 0
+            TICK
         }
     """)
 
@@ -341,3 +342,44 @@ def test_repeat_block_at_circuit_start_keeps_first_idle_noise() -> None:
     """)
     unrolled = model.noisy_circuit(circuit.flattened())
     assert _unrolled_operations(noisy) == _unrolled_operations(unrolled)
+
+
+def test_idle_noise_between_tick_and_repeat_block_starting_with_tick() -> None:
+    model = NoiseModel.uniform_depolarizing(1e-3)
+    circuit = stim.Circuit("R 0\nTICK\nREPEAT 1 {\n TICK\n M 0\n}")
+    noisy = model.noisy_circuit(circuit)
+    assert noisy.flattened() == stim.Circuit("""
+        R 0
+        X_ERROR(0.001) 0
+        TICK
+        DEPOLARIZE1(0.001) 0
+        TICK
+        M(0.001) 0
+    """)
+
+
+def test_empty_repeat_block() -> None:
+    model = NoiseModel.uniform_depolarizing(1e-3)
+    assert len(model.noisy_circuit(stim.Circuit("REPEAT 2 {\n}")).flattened()) == 0
+    noisy = model.noisy_circuit(stim.Circuit("H 0\nREPEAT 2 {\n}\nTICK\nM 0"))
+    assert noisy.flattened() == model.noisy_circuit(stim.Circuit("H 0\nTICK\nM 0"))
+
+
+@pytest.mark.parametrize(
+    "circuit",
+    [
+        "R 0\nTICK\nREPEAT 3 {\n TICK\n M 0\n}",
+        "R 0\nREPEAT 3 {\n TICK\n H 0\n TICK\n}\nM 0",
+        "R 0\nTICK\nREPEAT 3 {\n H 0\n TICK\n}\nTICK\nM 0",
+        "R 0\nREPEAT 3 {\n TICK\n}\nM 0",
+        "R 0\nTICK\nREPEAT 2 {\n REPEAT 2 {\n  TICK\n  H 0\n }\n TICK\n}\nM 0",
+        "R 0\nTICK\nREPEAT 2 {\n}\nTICK\nM 0",
+        "M 0\nTICK\nDETECTOR rec[-1]\nREPEAT 2 {\n H 0\n TICK\n}\nM 0",
+    ],
+)
+def test_noise_does_not_depend_on_repeat_block(circuit: str) -> None:
+    model = NoiseModel.uniform_depolarizing(1e-3)
+    looped = stim.Circuit(circuit)
+    assert list(model.noisy_circuit(looped).flattened()) == list(
+        model.noisy_circuit(looped.flattened())
+    )

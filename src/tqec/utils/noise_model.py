@@ -399,12 +399,24 @@ class NoiseModel:
             system_qubits = set(range(circuit.num_qubits))
         if immune_qubits is None:
             immune_qubits = set()
-        return self._noisy_circuit(
+        result, has_noise = self._noisy_circuit(
             circuit,
             system_qubits=system_qubits,
             immune_qubits=immune_qubits,
-            continues_moment=False,
+            has_noise=False,
         )
+        if len(circuit) > 0 and circuit[-1].name == "TICK":
+            # No moment follows the last TICK of the circuit.
+            result.pop()
+        elif not has_noise and _last_executed_name(circuit) not in (None, "TICK"):
+            # The last moment only contains annotations: all the qubits are idle.
+            self._append_idle_error(
+                moment_split_ops=[],
+                out=result,
+                system_qubits=system_qubits,
+                immune_qubits=immune_qubits,
+            )
+        return result
 
     def _noisy_circuit(
         self,
@@ -412,75 +424,109 @@ class NoiseModel:
         *,
         system_qubits: Set[int],
         immune_qubits: Set[int],
-        continues_moment: bool,
-    ) -> stim.Circuit:
+        has_noise: bool,
+    ) -> tuple[stim.Circuit, bool]:
         """Implement :meth:`noisy_circuit`.
 
-        ``continues_moment`` tells that no ``TICK`` separates ``circuit`` from the operations
-        executed just before it. If nothing is executed before the first ``TICK`` of ``circuit``,
-        that ``TICK`` then ends a moment that already has its noise.
+        A moment can start before a ``REPEAT`` block and end in it, or start in it and end after
+        it. ``has_noise`` tells if the moment ``circuit`` starts in already has its noise.
+
+        Returns:
+            The noisy circuit, and whether the moment it ends in already has its noise.
+
         """
         result = stim.Circuit()
-        needs_tick = False
-        for moment_split_ops in _iter_split_op_moments(circuit, immune_qubits=immune_qubits):
-            if isinstance(moment_split_ops, stim.CircuitRepeatBlock):
-                body = moment_split_ops.body_copy()
-                repeat_count = moment_split_ops.repeat_count
-                # The first repetition follows what came before the block. Each later
-                # repetition follows the end of the previous one, and the operations after
-                # the block follow the end of the last one.
-                first_continues = needs_tick or continues_moment
-                continues_moment = not _ends_with_tick(body)
-                noisy_body = self._noisy_circuit(
-                    body,
+        items = list(_iter_split_op_moments(circuit, immune_qubits=immune_qubits))
+        ends_with_tick = len(circuit) > 0 and circuit[-1].name == "TICK"
+        for i, item in enumerate(items):
+            if isinstance(item, stim.CircuitRepeatBlock):
+                has_noise = self._append_noisy_repeat_block(
+                    block=item,
+                    out=result,
                     system_qubits=system_qubits,
                     immune_qubits=immune_qubits,
-                    continues_moment=continues_moment,
+                    has_noise=has_noise,
                 )
-                if first_continues != continues_moment:
-                    noisy_first = self._noisy_circuit(
-                        body,
-                        system_qubits=system_qubits,
-                        immune_qubits=immune_qubits,
-                        continues_moment=first_continues,
-                    )
-                    if noisy_first != noisy_body:
-                        # The first repetition needs different noise: write it out once.
-                        result += noisy_first
-                        repeat_count -= 1
-                if repeat_count > 0:
-                    result.append(
-                        stim.CircuitRepeatBlock(repeat_count=repeat_count, body=noisy_body)
-                    )
-                needs_tick = False
                 continue
 
-            if needs_tick:
+            if i > 0 and not isinstance(items[i - 1], stim.CircuitRepeatBlock):
                 result.append("TICK", [], [])
-            if continues_moment and all(
-                occurs_in_classical_control_system(op) for op in moment_split_ops
-            ):
-                for op in moment_split_ops:
-                    result.append(op)
-            else:
+                has_noise = False
+
+            if not all(occurs_in_classical_control_system(op) for op in item):
                 self._append_noisy_moment(
-                    moment_split_ops=moment_split_ops,
+                    moment_split_ops=item,
                     out=result,
                     system_qubits=system_qubits,
                     immune_qubits=immune_qubits,
                 )
-            needs_tick = True
-            continues_moment = False
+                has_noise = True
+                continue
 
-        return result
+            for op in item:
+                result.append(op)
+            is_last = i == len(items) - 1
+            followed_by_tick = (
+                ends_with_tick if is_last else not isinstance(items[i + 1], stim.CircuitRepeatBlock)
+            )
+            # Without a TICK the moment is not over: what comes next decides on its noise.
+            if followed_by_tick and not has_noise:
+                self._append_idle_error(
+                    moment_split_ops=item,
+                    out=result,
+                    system_qubits=system_qubits,
+                    immune_qubits=immune_qubits,
+                )
+                has_noise = True
+
+        if ends_with_tick:
+            result.append("TICK", [], [])
+            has_noise = False
+        return result, has_noise
+
+    def _append_noisy_repeat_block(
+        self,
+        *,
+        block: stim.CircuitRepeatBlock,
+        out: stim.Circuit,
+        system_qubits: Set[int],
+        immune_qubits: Set[int],
+        has_noise: bool,
+    ) -> bool:
+        """Append the noisy version of ``block`` and return the updated ``has_noise``."""
+        body = block.body_copy()
+        # The first repetition follows what came before the block, each later one follows the end
+        # of the previous repetition.
+        noisy_first, has_noise_after = self._noisy_circuit(
+            body, system_qubits=system_qubits, immune_qubits=immune_qubits, has_noise=has_noise
+        )
+        noisy_body = noisy_first
+        repeat_count = block.repeat_count
+        if has_noise_after != has_noise:
+            noisy_body, _ = self._noisy_circuit(
+                body,
+                system_qubits=system_qubits,
+                immune_qubits=immune_qubits,
+                has_noise=has_noise_after,
+            )
+        if noisy_first != noisy_body:
+            # The first repetition needs different noise: write it out once.
+            out += noisy_first
+            repeat_count -= 1
+        if repeat_count > 0:
+            out.append(stim.CircuitRepeatBlock(repeat_count=repeat_count, body=noisy_body))
+        return has_noise_after
 
 
-def _ends_with_tick(circuit: stim.Circuit) -> bool:
-    """Return whether the last instruction executed by ``circuit`` is a ``TICK``."""
-    last = circuit[-1]
-    if isinstance(last, stim.CircuitRepeatBlock):
-        return _ends_with_tick(last.body_copy())
-    return last.name == "TICK"
+def _last_executed_name(circuit: stim.Circuit) -> str | None:
+    """Return the name of the last instruction executed by ``circuit``, if any."""
+    for i in range(len(circuit) - 1, -1, -1):
+        op = circuit[i]
+        is_block = isinstance(op, stim.CircuitRepeatBlock)
+        name = _last_executed_name(op.body_copy()) if is_block else op.name
+        if name is not None:
+            return name
+    return None
 
 
 def occurs_in_classical_control_system(op: stim.CircuitInstruction) -> bool:
@@ -585,9 +631,10 @@ def _iter_split_op_moments(
 
     for op in circuit:
         if isinstance(op, stim.CircuitRepeatBlock):
-            if cur_moment:
-                yield cur_moment
-                cur_moment = []
+            # Always yield the moment the block starts in, even if it is empty, such that two
+            # consecutive lists are always separated by a TICK.
+            yield cur_moment
+            cur_moment = []
             yield op
         elif op.name == "TICK":
             yield cur_moment
