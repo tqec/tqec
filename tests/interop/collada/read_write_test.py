@@ -208,7 +208,43 @@ def test_json_import_rejects_large_transform_entry() -> None:
         json.dump(payload, f)
         name = f.name
     try:
-        with pytest.raises(TQECError):
+        # Match the loader-specific message so the test still fails if the
+        # cube-side check in read_block_graph_from_json regresses and the
+        # defensive guard in rotate_block_kind_by_matrix catches it instead.
+        with pytest.raises(TQECError, match="transformation matrix for cube"):
+            BlockGraph.from_json(name)
+    finally:
+        os.remove(name)
+
+
+def test_json_import_rejects_large_pipe_transform_entry() -> None:
+    """The pipe-side loader check must reject out-of-range entries too (issue #1192).
+
+    With valid cubes, only the pipe branch of read_block_graph_from_json can
+    raise, so this covers the pipe check independently of the cube check.
+    """
+    payload = {
+        "cubes": [
+            {
+                "kind": "ZXZ",
+                "position": [0, 0, 0],
+                "transform": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+            }
+        ],
+        "pipes": [
+            {
+                "u": [0, 0, 0],
+                "v": [1, 0, 0],
+                "kind": "OXZH",
+                "transform": [[2, 0, 0], [0, 1, 0], [0, 0, 1]],
+            }
+        ],
+    }
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False, mode="w") as f:
+        json.dump(payload, f)
+        name = f.name
+    try:
+        with pytest.raises(TQECError, match="transformation for pipe"):
             BlockGraph.from_json(name)
     finally:
         os.remove(name)

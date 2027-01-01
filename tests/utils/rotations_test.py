@@ -180,6 +180,6 @@ def test_rotate_block_kind_rejects_large_matrix_entry() -> None:
     value, so a large matrix entry allocates an attacker-chosen amount of memory.
     """
     kind = block_kind_from_str("ZXZ")
-    oversized = np.array([[2000000000.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
+    oversized = np.array([[2.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
     with raises(TQECError):
         rotate_block_kind_by_matrix(kind, oversized)
