@@ -171,3 +171,15 @@ def test_rotate_position(
 ) -> None:
     rotation_matrix = get_rotation_matrix(axis, counterclockwise, n_half_pi * np.pi / 2)
     assert rotate_position_by_matrix(before_rotate, rotation_matrix) == after_rotate
+
+
+def test_rotate_block_kind_rejects_large_matrix_entry() -> None:
+    """rotate_block_kind_by_matrix must reject entries outside {-1, 0, 1} (issue #1192).
+
+    Without the guard, abs(int(element)) * original_name[j] repeats the name by the entry
+    value, so a large matrix entry allocates an attacker-chosen amount of memory.
+    """
+    kind = block_kind_from_str("ZXZ")
+    oversized = np.array([[2000000000.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
+    with raises(TQECError):
+        rotate_block_kind_by_matrix(kind, oversized)

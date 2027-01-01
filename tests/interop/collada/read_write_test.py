@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -10,6 +11,7 @@ from tqec.computation.pipe import PipeKind
 from tqec.gallery.cnot import cnot
 from tqec.gallery.three_cnots import three_cnots
 from tqec.utils.enums import Basis
+from tqec.utils.exceptions import TQECError
 from tqec.utils.position import Position3D
 
 
@@ -172,3 +174,41 @@ def test_dae_roundtrip_preserves_y_cube_position_above_origin():
     y_cubes = [c for c in g2.cubes if c.kind is LeafCubeKind.Y_HALF_CUBE]
     assert len(y_cubes) == 1
     assert y_cubes[0].position == Position3D(1, 1, 3)
+
+
+def test_json_import_rejects_large_transform_entry() -> None:
+    """A JSON transform entry outside {-1, 0, 1} must be rejected, not expanded.
+
+    Before the fix, read_block_graph_from_json accepted any integer matrix and passed the
+    raw matrix to rotate_block_kind_by_matrix, whose string-repetition loop allocated an
+    attacker-chosen amount of memory (CWE-400). See issue #1192.
+    """
+    payload = {
+        "cubes": [
+            {
+                "kind": "ZXZ",
+                "position": [0, 0, 0],
+                "transform": [
+                    [2000000000, 0, 0],
+                    [0, -2000000000, 0],
+                    [0, 0, -2000000000],
+                ],
+            }
+        ],
+        "pipes": [
+            {
+                "u": [0, 0, 0],
+                "v": [1, 0, 0],
+                "kind": "OXZH",
+                "transform": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+            }
+        ],
+    }
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False, mode="w") as f:
+        json.dump(payload, f)
+        name = f.name
+    try:
+        with pytest.raises(TQECError):
+            BlockGraph.from_json(name)
+    finally:
+        os.remove(name)

@@ -134,6 +134,15 @@ def rotate_block_kind_by_matrix(
     # State cultivation blocks: special case - added chars needed to clear loop
     original_name = str(block_kind)[:3] if len(str(block_kind)) > 1 else str(block_kind) + "-!"
 
+    # Defensive guard: reject matrices with any entry outside {-1, 0, 1} before the string
+    # repetition below. The loop multiplies the accumulated name by abs(int(element)), so a
+    # large entry would allocate an attacker-chosen amount of memory (issue #1192).
+    if any(abs(int(element)) > 1 for row in rotation_matrix for element in row):
+        raise TQECError(
+            "Invalid rotation matrix: all elements must be in {-1, 0, 1} "
+            "(90-degree multiples only)."
+        )
+
     # Loop:
     # - applies transformation encoded in rotate_matrix to vectorised kind
     for row in rotation_matrix:

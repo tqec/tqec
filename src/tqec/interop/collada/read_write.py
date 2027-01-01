@@ -323,6 +323,16 @@ def read_block_graph_from_json(
                 "elements in transformation matrix need to be integers."
             )
 
+        # Reject entries outside {-1, 0, 1}. Legitimate 90-degree-multiple rotations only
+        # use these values; a larger integer entry would be expanded by the string
+        # repetition in rotate_block_kind_by_matrix and exhaust memory (issue #1192).
+        if not all(i in (-1, 0, 1) for row in cube["transform"] for i in row):
+            raise TQECError(
+                f"Incorrect transformation matrix for cube at {cube['position']}. All "
+                "transformation matrix must be in {-1, 0, 1} (90-degree "
+                "multiples only)."
+            )
+
         # Get key spatial info
         translation = FloatPosition3D(*cube["position"])
         axes_directions = get_axes_directions(cube["transform"])
@@ -366,6 +376,12 @@ def read_block_graph_from_json(
             raise TQECError(
                 f"Incorrect transformation for pipe at ({pipe['u']}). All elements in "
                 "transformation matrix need to be integers."
+            )
+
+        if not all(i in (-1, 0, 1) for row in pipe["transform"] for i in row):
+            raise TQECError(
+                f"Incorrect transformation for pipe at ({pipe['u']}). All elements in "
+                "transformation matrix must be in {-1, 0, 1} (90-degree multiples only)."
             )
 
         # Get key spatial info
